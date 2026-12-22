@@ -525,6 +525,8 @@ func _build_world() -> void:
 	_label("Welt-Seed: %d" % game.seed)
 	_label("Der Spielstand wird automatisch gespeichert.", 17, Color(1, 1, 1, 0.6))
 	_label("Steuerung: links ziehen = laufen, rechts ziehen = umsehen, tippen = bauen oder Maschine öffnen, halten = abbauen. Der Pfeil-Button dreht die Ausgaberichtung von Gebäuden.", 17, Color(1, 1, 1, 0.6))
+	if game.has_music():
+		_row(0, "Musik: Efficiency", "Musik aus" if game.music_on else "Musik an", func() -> void: game.set_music(not game.music_on))
 	if _confirm_new:
 		_row(0, "Wirklich neu beginnen? Die aktuelle Welt wird gelöscht und kann nicht wiederhergestellt werden.",
 			"Ja, löschen", game.new_world)

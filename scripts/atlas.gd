@@ -1,9 +1,9 @@
 class_name Atlas
-## Erzeugt den Textur-Atlas (8x8 Kacheln à 32 px) vollständig per Code – keine externen Grafikdateien.
+## Erzeugt den Textur-Atlas (16x16 Kacheln à 32 px) vollständig per Code – keine externen Grafikdateien.
 ## Stil: glatte, flächige Kacheln mit klarer Kante und geometrischen Details (kein Pixelrauschen).
 
 const TS := 32
-const N := 8
+const N := 16
 
 static var image: Image
 static var texture: ImageTexture
@@ -86,27 +86,118 @@ static func _rect(t: int, x0: int, y0: int, w: int, h: int, c: Color) -> void:
 	_box(t, x0 * 2, y0 * 2, w * 2, h * 2, c)
 
 
-static func _terrain() -> void:
-	var dust: Color = Defs.COLORS[Defs.GRASS]
-	var rego: Color = Defs.COLORS[Defs.DIRT]
+static func _hash(x: int, y: int, s: int) -> float:
+	var n := (x * 374761393 + y * 668265263 + s * 144665) & 0x7fffffff
+	n = ((n ^ (n >> 13)) * 1274126177) & 0x7fffffff
+	return float(n & 0xffff) / 65535.0
+
+
+## Weiches Rauschen (0..1)
+static func _vn(x: float, y: float, s: int) -> float:
+	var xi := floori(x)
+	var yi := floori(y)
+	var fx := x - xi
+	var fy := y - yi
+	fx = fx * fx * (3.0 - 2.0 * fx)
+	fy = fy * fy * (3.0 - 2.0 * fy)
+	var a := lerpf(_hash(xi, yi, s), _hash(xi + 1, yi, s), fx)
+	var b := lerpf(_hash(xi, yi + 1, s), _hash(xi + 1, yi + 1, s), fx)
+	return lerpf(a, b, fy)
+
+
+## Graustufen-Detail für Geländeblöcke. Die Farbe kommt im Spiel aus den Eckpunkten,
+## dadurch gehen benachbarte Blöcke weich ineinander über. Zum Kachelrand hin läuft das
+## Muster aus, damit alle Varianten nahtlos aneinander passen.
+## kind: 0 Mondstaub, 1 Regolith, 2 Basalt, 3 Quarzsand, 4 Urgestein
+static func _gray(kind: int, x: int, y: int, s: int) -> float:
+	var edge := minf(1.0, mini(mini(x, 31 - x), mini(y, 31 - y)) / 5.0)
+	var n := _vn(x / 9.0, y / 9.0, s) * 0.6 + _vn(x / 3.5, y / 3.5, s + 9) * 0.4
+	var amp: float = [0.2, 0.14, 0.18, 0.08, 0.3][kind]
+	var v := 0.86 + (n - 0.5) * amp * edge
+	match kind:
+		0:
+			if s % 2 == 1:
+				var c := Vector2(10 + (s * 7) % 12, 10 + (s * 5) % 12)
+				var r := 3.5 + (s % 3)
+				var d := Vector2(x, y).distance_to(c)
+				if d < r:
+					v -= 0.1 * (1.0 - d / r) + 0.03
+				elif d < r + 1.5:
+					v += 0.07
+		1:
+			for y0 in [10, 21]:
+				var dir := 1.0 if (s + y0) % 2 == 0 else -1.0
+				var dy: float = y - (y0 + sin(x / 31.0 * PI) * (2.0 + (s % 3)) * dir)
+				if absf(dy) < 0.8:
+					v -= 0.09
+				elif dy >= 0.8 and dy < 1.8:
+					v += 0.04
+		2:
+			if absf(_vn(x / 7.0, y / 7.0, s + 40) - 0.5) < 0.03:
+				v -= 0.17 * edge
+			else:
+				v += (0.045 if _vn(x / 12.0, y / 12.0, s + 77) > 0.5 else -0.03) * edge
+		3:
+			v += sin((y + sin(x * 0.3 + s) * 2.0) * 0.9) * 0.025 * edge
+			if _hash(x, y, s + 5) > 0.985:
+				v = 1.0
+	return clampf(v, 0.0, 1.0)
+
+
+static func _copy(src: int, dst: int) -> void:
+	for y in TS:
+		for x in TS:
+			_p(dst, x, y, image.get_pixel((src % N) * TS + x, (src / N) * TS + y))
+
+
+## Erz: Basalt mit unregelmäßigen Adern und Knollen, je Variante anders.
+static func _ore(t: int, id: int, s: int) -> void:
 	var rock: Color = Defs.COLORS[Defs.STONE]
-	# Mondstaub mit kleinen Einschlagkratern
-	var t := Defs.T_GRASS_TOP
-	_tile(t, dust, 0.0, 0.06)
-	for d in [[11.0, 12.0, 4.5], [23.0, 23.0, 2.5]]:
-		_disc(t, d[0], d[1], d[2], dust.darkened(0.18))
-		_disc(t, d[0] + 0.7, d[1] + 0.7, d[2] - 1.0, dust.darkened(0.06))
-	# Regolith: Gesteinsschichten, an der Oberfläche mit Staubkante
-	_strata(Defs.T_DIRT, rego)
-	_strata(Defs.T_GRASS_SIDE, rego)
-	_box(Defs.T_GRASS_SIDE, 0, 0, 32, 4, dust)
-	_box(Defs.T_GRASS_SIDE, 0, 4, 32, 1, dust.darkened(0.3))
-	_stone(Defs.T_STONE, rock)
-	# Quarzsand mit Glitzern
-	var sand: Color = Defs.COLORS[Defs.SAND]
-	_tile(Defs.T_SAND, sand, 0.03, 0.08)
-	for d in [[8, 9], [21, 13], [14, 23], [25, 25]]:
-		_gem(Defs.T_SAND, d[0], d[1], 2, Color.WHITE)
+	var oc: Color = Defs.COLORS[id]
+	for y in TS:
+		for x in TS:
+			var g := _gray(2, x, y, s) / 0.88
+			var col := Color(rock.r * g, rock.g * g, rock.b * g)
+			var edge := minf(1.0, mini(mini(x, 31 - x), mini(y, 31 - y)) / 6.0)
+			var m := (_vn(x / 5.0, y / 5.0, s + 200) * 0.75 + _vn(x / 2.2, y / 2.2, s + 300) * 0.25) * edge
+			if m > 0.57:
+				var k := clampf((m - 0.57) / 0.2, 0.0, 1.0)
+				if id == Defs.COAL_ORE:
+					col = Color(0.04, 0.04, 0.07).lerp(Color(0.6, 0.5, 0.9), pow(k, 3.0))
+				else:
+					col = oc.darkened(0.3).lerp(oc.lightened(0.4), k)
+					if id == Defs.COPPER_ORE and _hash(x / 2, y / 2, s + 3) > 0.86:
+						col = Color(0.25, 0.85, 0.7)
+			elif m > 0.53:
+				col = rock.lightened(0.35) if id == Defs.COAL_ORE else rock.darkened(0.5)
+			_p(t, x, y, col)
+
+
+static func _terrain() -> void:
+	_box(Defs.T_WHITE, 0, 0, 32, 32, Color.WHITE)
+	# Gelände mit Farbübergang: je 4 Graustufen-Varianten plus ein eingefärbtes Symbol
+	var kinds := [[Defs.T_GRASS_TOP, Defs.GRASS, 0], [Defs.T_DIRT, Defs.DIRT, 1], [Defs.T_STONE, Defs.STONE, 2],
+		[Defs.T_SAND, Defs.SAND, 3], [Defs.T_BEDROCK, Defs.BEDROCK, 4]]
+	for e in kinds:
+		var base: Color = Defs.blend_col[e[1]]
+		for v in 4:
+			var t: int = Defs.VAR_BASE + e[0] * 4 + v
+			for y in TS:
+				for x in TS:
+					var g := _gray(e[2], x, y, e[0] * 10 + v)
+					_p(t, x, y, Color(g, g, g))
+		var it: int = Defs.ICON_BASE + e[1]
+		for y in TS:
+			for x in TS:
+				var g := _gray(e[2], x, y, e[0] * 10 + 1)
+				if mini(mini(x, 31 - x), mini(y, 31 - y)) == 0:
+					g *= 0.75
+				_p(it, x, y, Color(base.r * g, base.g * g, base.b * g))
+	# Erze
+	for o in [[Defs.T_IRON_ORE, Defs.IRON_ORE], [Defs.T_COPPER_ORE, Defs.COPPER_ORE], [Defs.T_COAL_ORE, Defs.COAL_ORE]]:
+		_ore(o[0], o[1], o[0] * 10)
+		for v in 4:
+			_ore(Defs.VAR_BASE + o[0] * 4 + v, o[1], o[0] * 10 + v)
 	# Kristall: senkrechte Facetten
 	var cry: Color = Defs.COLORS[Defs.LOG]
 	_tile(Defs.T_LOG_SIDE, cry, 0.3, 0.22)
@@ -128,14 +219,6 @@ static func _terrain() -> void:
 	_box(Defs.T_PLANKS, 4, 25, 8, 2, Color(0.96, 0.65, 0.14))
 	for d in [[5, 5], [26, 5], [26, 26]]:
 		_disc(Defs.T_PLANKS, d[0], d[1], 1.3, panel.darkened(0.35))
-	# Erze: Kristalle im Basalt
-	for o in [[Defs.T_IRON_ORE, Defs.IRON_ORE], [Defs.T_COPPER_ORE, Defs.COPPER_ORE], [Defs.T_COAL_ORE, Defs.COAL_ORE]]:
-		_stone(o[0], rock)
-		var oc: Color = Defs.COLORS[o[1]]
-		for g in [[9, 10, 5], [22, 15, 6], [12, 23, 4]]:
-			if o[1] == Defs.COAL_ORE:
-				_gem(o[0], g[0], g[1], g[2] + 1, rock.lightened(0.35))
-			_gem(o[0], g[0], g[1], g[2], oc)
 	# Glas
 	var gl := Color(0.82, 0.94, 0.98)
 	for i in TS:
@@ -152,32 +235,10 @@ static func _terrain() -> void:
 	_tile(Defs.T_CONCRETE, con, 0.03, 0.16)
 	for d in [[5, 5], [26, 5], [5, 26], [26, 26]]:
 		_disc(Defs.T_CONCRETE, d[0], d[1], 1.2, con.darkened(0.25))
-	# Urgestein
-	var bed: Color = Defs.COLORS[Defs.BEDROCK]
-	_tile(Defs.T_BEDROCK, bed, 0.0, 0.3)
-	_gem(Defs.T_BEDROCK, 11, 12, 6, bed.lightened(0.1))
-	_gem(Defs.T_BEDROCK, 22, 21, 5, bed.lightened(0.1))
-
-
-static func _strata(t: int, c: Color) -> void:
-	_tile(t, c)
-	for y0 in [11, 21]:
-		for x in range(2, 30):
-			var y: int = y0 + int(round(sin(x * 0.35 + y0) * 1.6))
-			_p(t, x, y, c.darkened(0.16))
-			_p(t, x, y + 1, c.lightened(0.08))
-
-
-static func _stone(t: int, c: Color) -> void:
-	_tile(t, c, 0.04, 0.1)
-	for y in range(2, 30):
-		for x in range(2, 30):
-			if x + y < 24:
-				_p(t, x, y, c.lightened(0.07))
-			elif x + y == 24:
-				_p(t, x, y, c.lightened(0.16))
-			elif x - y > 12:
-				_p(t, x, y, c.darkened(0.06))
+	# Gebaute Blöcke haben keine Varianten: Grundkachel in alle vier Plätze kopieren
+	for t in [Defs.T_LOG_SIDE, Defs.T_LOG_TOP, Defs.T_LEAVES, Defs.T_PLANKS, Defs.T_GLASS, Defs.T_CONCRETE]:
+		for v in 4:
+			_copy(t, Defs.VAR_BASE + t * 4 + v)
 
 
 static func _belt() -> void:

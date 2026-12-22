@@ -5,6 +5,8 @@ signal changed
 signal goal_changed
 
 const SAVE_PATH := "user://save.json"
+const SETTINGS_PATH := "user://settings.cfg"
+const MUSIC_PATH := "res://music/efficiency.ogg"
 const HOTBAR_N := 7
 ## Sternenhimmel mit Gasriese – rein prozedural, ohne Texturen.
 const SKY_SHADER := """
@@ -72,6 +74,8 @@ var _test_t := 0.0
 var _test_shot := ""
 var _sfx: Array[AudioStreamPlayer] = []
 var _particles: CPUParticles3D
+var _music: AudioStreamPlayer
+var music_on := true
 
 
 func _ready() -> void:
@@ -85,6 +89,7 @@ func _ready() -> void:
 	hotbar.fill(0)
 	_setup_environment()
 	_setup_audio()
+	_setup_music()
 
 	world = World.new()
 	add_child(world)
@@ -193,6 +198,40 @@ func _setup_audio() -> void:
 		p.volume_db = -6.0
 		add_child(p)
 		_sfx.append(p)
+
+
+func _setup_music() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		music_on = cfg.get_value("audio", "music", true)
+	if not ResourceLoader.exists(MUSIC_PATH):
+		return
+	var stream = load(MUSIC_PATH)
+	if stream is AudioStreamOggVorbis:
+		stream.loop = true
+	_music = AudioStreamPlayer.new()
+	_music.stream = stream
+	_music.volume_db = -9.0
+	add_child(_music)
+	if music_on:
+		_music.play()
+
+
+func has_music() -> bool:
+	return _music != null
+
+
+func set_music(on: bool) -> void:
+	music_on = on
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "music", on)
+	cfg.save(SETTINGS_PATH)
+	if _music != null:
+		if on and not _music.playing:
+			_music.play()
+		elif not on:
+			_music.stop()
+	changed.emit()
 
 
 func sfx(i: int) -> void:
@@ -471,9 +510,9 @@ func _selftest_build() -> void:
 	factory.add_machine(Defs.HUB, Vector3i(15, y, 8), 2)
 	world.set_block(Vector3i(12, y, 9), Defs.GLASS, 0)
 	world.set_block(Vector3i(12, y + 1, 9), Defs.PLANKS, 0)
-	player.position = Vector3(7.5, y + 4.0, 14.5)
-	player.yaw = -0.7
-	player.pitch = -0.42
+	player.position = Vector3(12.5, y + 3.0, 1.0)
+	player.yaw = 3.0
+	player.pitch = -0.4
 	if OS.get_cmdline_user_args().has("--sky"):
 		player.yaw = 0.58
 		player.pitch = 0.3

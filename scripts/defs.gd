@@ -61,6 +61,9 @@ const T_BEDROCK := 14
 const T_BELT_TOP := 15
 const T_BELT_SIDE := 16
 const T_MACHINE := 17  # je Maschine 3 Kacheln: Seite, Front, Oben
+const T_WHITE := 38
+const VAR_BASE := 64  # je Geländekachel 4 Varianten: VAR_BASE + Kachel * 4 + Variante
+const ICON_BASE := 200  # eingefärbte Symbole für Blöcke mit Farbübergang
 
 const NAMES := {
 	GRASS: "Mondstaub", DIRT: "Regolith", STONE: "Basalt", SAND: "Quarzsand", LOG: "Kristall", LEAVES: "Leuchtkristall",
@@ -141,13 +144,18 @@ const STARTER_KIT := {HUB: 1, MINER: 2, SMELTER: 1, BELT: 24, CHEST: 1}
 static var tiles: Array = _mk_tiles()
 static var opaque: PackedByteArray = _mk_flags([AIR, GLASS, BELT])
 static var solid: PackedByteArray = _mk_flags([AIR, BELT])
+# Blöcke, deren Farbe über die Eckpunkte in die Nachbarn übergeht
+static var tinted: PackedByteArray = _mk_set([GRASS, DIRT, STONE, SAND, BEDROCK])
+# Blöcke, die zur Mischfarbe an gemeinsamen Eckpunkten beitragen (Erze zählen als Basalt)
+static var blend: PackedByteArray = _mk_set([GRASS, DIRT, STONE, SAND, BEDROCK, IRON_ORE, COPPER_ORE, COAL_ORE])
+static var blend_col: Array[Color] = _mk_blend_col()
 
 
 static func _mk_tiles() -> Array:
 	var t := []
 	for i in 32:
 		t.append([T_STONE, T_STONE, T_STONE, T_STONE])
-	t[GRASS] = [T_GRASS_TOP, T_GRASS_SIDE, T_DIRT, T_GRASS_SIDE]
+	t[GRASS] = [T_GRASS_TOP, T_GRASS_TOP, T_GRASS_TOP, T_GRASS_TOP]
 	for p in [[DIRT, T_DIRT], [STONE, T_STONE], [SAND, T_SAND], [LEAVES, T_LEAVES], [PLANKS, T_PLANKS],
 			[IRON_ORE, T_IRON_ORE], [COPPER_ORE, T_COPPER_ORE], [COAL_ORE, T_COAL_ORE], [GLASS, T_GLASS],
 			[CONCRETE, T_CONCRETE], [BEDROCK, T_BEDROCK]]:
@@ -169,6 +177,24 @@ static func _mk_flags(off: Array) -> PackedByteArray:
 	return f
 
 
+static func _mk_set(on: Array) -> PackedByteArray:
+	var f := PackedByteArray()
+	f.resize(256)
+	for id in on:
+		f[id] = 1
+	return f
+
+
+static func _mk_blend_col() -> Array[Color]:
+	var a: Array[Color] = []
+	for id in 32:
+		var c: Color = COLORS.get(id, COLORS[STONE])
+		if id == IRON_ORE or id == COPPER_ORE or id == COAL_ORE:
+			c = COLORS[STONE]
+		a.append(Color(minf(c.r / 0.88, 1.0), minf(c.g / 0.88, 1.0), minf(c.b / 0.88, 1.0)))
+	return a
+
+
 static func item_name(id: int) -> String:
 	return NAMES.get(id, "?")
 
@@ -176,6 +202,8 @@ static func item_name(id: int) -> String:
 static func icon_tile(id: int) -> int:
 	if id >= 40:
 		return id
+	if tinted[id] == 1:
+		return ICON_BASE + id
 	if id == BELT:
 		return T_BELT_TOP
 	return tiles[id][1]

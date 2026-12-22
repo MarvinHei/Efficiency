@@ -137,7 +137,7 @@ func _gen_done(k: Vector2i, b: PackedByteArray) -> void:
 
 
 func _mesh_task(k: Vector2i, nb: Array, meta: Dictionary) -> void:
-	var res := Mesher.build(nb, meta)
+	var res := Mesher.build(nb, meta, k.x * 16, k.y * 16)
 	_mesh_done.call_deferred(k, res)
 
 
