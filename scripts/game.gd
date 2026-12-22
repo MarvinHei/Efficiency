@@ -527,6 +527,7 @@ func _selftest_finish() -> void:
 		" fps=", Engine.get_frames_per_second(), " chunks=", world.meshed_count)
 	var hit := player.ray_at(get_viewport().get_visible_rect().size * 0.5)
 	print("SELFTEST centerhit=", hit)
+	print("SELFTEST music=", has_music(), " playing=", _music.playing if _music != null else false, " length=", _music.stream.get_length() if _music != null else 0.0, " pos=", _music.get_playback_position() if _music != null else 0.0)
 	if _test_shot != "":
 		if _test_shot.ends_with("menu.png"):
 			hud.open_menu()
