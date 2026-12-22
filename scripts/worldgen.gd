@@ -48,7 +48,26 @@ func height_at(wx: int, wz: int) -> int:
 	var h := BASE_H + n_h.get_noise_2d(wx, wz) * 8.0 + m * m * 110.0
 	var d := sqrt(float(wx * wx + wz * wz))
 	h = lerpf(BASE_H, h, clampf((d - 14.0) / 26.0, 0.0, 1.0))
+	h += crater_at(wx, wz)
 	return clampi(int(round(h)), 4, Defs.CH - 12)
+
+
+## Einschlagkrater: je 40er-Zelle höchstens einer (Mulde mit Randwall).
+func crater_at(wx: int, wz: int) -> float:
+	var gx := floori(wx / 40.0)
+	var gz := floori(wz / 40.0)
+	var hh := hash2(gx, gz, seed + 31)
+	if hh % 5 > 2 or (absi(gx * 40 + 20) < 60 and absi(gz * 40 + 20) < 60):
+		return 0.0
+	var r := 6.0 + ((hh >> 4) % 8)
+	var cx := gx * 40 + 16 + ((hh >> 8) % 9)
+	var cz := gz * 40 + 16 + ((hh >> 12) % 9)
+	var d := sqrt(float((wx - cx) * (wx - cx) + (wz - cz) * (wz - cz)))
+	if d < r:
+		return -r * 0.4 * (1.0 - (d / r) * (d / r)) + 1.0 * (d / r)
+	if d < r + 3.0:
+		return 1.0 * (1.0 - (d - r) / 3.0)
+	return 0.0
 
 
 func deposit_at(wx: int, wz: int) -> int:
@@ -96,21 +115,22 @@ func generate(cx: int, cz: int) -> PackedByteArray:
 				elif deep != 0 and y >= 6 and y <= 13:
 					id = deep
 				b[(y << 8) | col] = id
-			# Bäume (vollständig innerhalb des Chunks)
+			# Kristallformationen (vollständig innerhalb des Chunks)
 			if surf == Defs.GRASS and ore == 0 and x >= 2 and x <= 13 and z >= 2 and z <= 13 and h < 46:
 				var hh := hash2(wx, wz, seed + 7)
-				if hh % 61 == 0 and wx * wx + wz * wz > 100:
-					# Nadelbaum: nach oben schmaler werdende Etagen
-					var th := 5 + ((hh >> 8) & 1)
-					for dy in range(2, th + 2):
-						var r := 2 if dy < 4 else (1 if dy < th else 0)
-						for dz in range(-r, r + 1):
-							for dx in range(-r, r + 1):
-								if r == 2 and absi(dx) == 2 and absi(dz) == 2:
-									continue
-								var i := ((h + 1 + dy) << 8) | ((z + dz) << 4) | (x + dx)
-								if b[i] == 0:
-									b[i] = Defs.LEAVES
+				if hh % 150 == 0 and wx * wx + wz * wz > 100:
+					var th := 3 + ((hh >> 8) & 3)
 					for dy in th:
 						b[((h + 1 + dy) << 8) | col] = Defs.LOG
+					b[((h + 1 + th) << 8) | col] = Defs.LEAVES
+					for k in 4:
+						if (hh >> (12 + k)) & 1 == 1:
+							var o: Vector3i = Defs.DIRV[k]
+							var sh := 1 + ((hh >> (16 + k)) & 1)
+							var sc := ((z + o.z) << 4) | (x + o.x)
+							for dy in sh:
+								if b[((h + 1 + dy) << 8) | sc] == 0:
+									b[((h + 1 + dy) << 8) | sc] = Defs.LOG
+							if b[((h + 1 + sh) << 8) | sc] == 0:
+								b[((h + 1 + sh) << 8) | sc] = Defs.LEAVES
 	return b

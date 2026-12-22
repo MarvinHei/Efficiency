@@ -1,12 +1,12 @@
 # Efficiency
 
-Voxel-Sandbox mit Fabrikbau für Mobilgeräte, gebaut mit Godot 4.8 (GDScript). Android zuerst, iOS über denselben Code möglich.
+Weltraum-Sandbox mit Fabrikbau für Mobilgeräte: Auf einem fremden Mond baust du aus Blöcken eine automatisierte Fabrik. Gebaut mit Godot 4.8 (GDScript). Android zuerst, iOS über denselben Code möglich.
 
 ![Screenshot](docs/screenshot.png)
 
 ## Spielprinzip
 
-- Frei begehbare, prozedural erzeugte Blockwelt: Blöcke abbauen und setzen.
+- Frei begehbare, prozedural erzeugte Mondlandschaft mit Kratern, Kristallformationen und Erzvorkommen; Blöcke abbauen und setzen.
 - Bohrer auf ein Vorkommen setzen, per Förderband mit Schmelzofen, Konstruktor und Montageanlage verbinden.
 - Teile in die Zentrale liefern, um Meilensteine abzuschließen und neue Gebäude freizuschalten.
 - Der Spielstand wird automatisch gespeichert.

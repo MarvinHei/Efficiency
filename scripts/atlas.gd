@@ -87,56 +87,55 @@ static func _rect(t: int, x0: int, y0: int, w: int, h: int, c: Color) -> void:
 
 
 static func _terrain() -> void:
-	var grass: Color = Defs.COLORS[Defs.GRASS]
-	var soil: Color = Defs.COLORS[Defs.DIRT]
-	var stone: Color = Defs.COLORS[Defs.STONE]
-	# Wiese
-	_tile(Defs.T_GRASS_TOP, grass, 0.0, 0.07)
-	for d in [[8, 9], [22, 14], [13, 24]]:
-		_disc(Defs.T_GRASS_TOP, d[0], d[1], 2.2, grass.lightened(0.14))
-	_tile(Defs.T_GRASS_SIDE, soil)
-	_box(Defs.T_GRASS_SIDE, 0, 0, 32, 6, grass)
-	_box(Defs.T_GRASS_SIDE, 0, 6, 32, 1, grass.darkened(0.3))
-	_box(Defs.T_GRASS_SIDE, 0, 0, 32, 1, grass.lightened(0.12))
-	# Erde
-	_tile(Defs.T_DIRT, soil)
-	for d in [[9, 11], [23, 9], [17, 22]]:
-		_disc(Defs.T_DIRT, d[0], d[1], 2.0, soil.darkened(0.14))
-	# Fels: zwei Facetten
-	_stone(Defs.T_STONE, stone)
-	# Sand
+	var dust: Color = Defs.COLORS[Defs.GRASS]
+	var rego: Color = Defs.COLORS[Defs.DIRT]
+	var rock: Color = Defs.COLORS[Defs.STONE]
+	# Mondstaub mit kleinen Einschlagkratern
+	var t := Defs.T_GRASS_TOP
+	_tile(t, dust, 0.0, 0.06)
+	for d in [[11.0, 12.0, 4.5], [23.0, 23.0, 2.5]]:
+		_disc(t, d[0], d[1], d[2], dust.darkened(0.18))
+		_disc(t, d[0] + 0.7, d[1] + 0.7, d[2] - 1.0, dust.darkened(0.06))
+	# Regolith: Gesteinsschichten, an der Oberfläche mit Staubkante
+	_strata(Defs.T_DIRT, rego)
+	_strata(Defs.T_GRASS_SIDE, rego)
+	_box(Defs.T_GRASS_SIDE, 0, 0, 32, 4, dust)
+	_box(Defs.T_GRASS_SIDE, 0, 4, 32, 1, dust.darkened(0.3))
+	_stone(Defs.T_STONE, rock)
+	# Quarzsand mit Glitzern
 	var sand: Color = Defs.COLORS[Defs.SAND]
-	_tile(Defs.T_SAND, sand, 0.03, 0.06)
-	for y in [10, 20]:
-		for x in range(6, 26):
-			_p(Defs.T_SAND, x, y + int(round(sin(x * 0.5) * 1.5)), sand.darkened(0.08))
-	# Stamm
-	var trunk: Color = Defs.COLORS[Defs.LOG]
-	_tile(Defs.T_LOG_SIDE, trunk, 0.0, 0.12)
-	for x in [9, 21]:
-		_box(Defs.T_LOG_SIDE, x, 2, 2, 28, trunk.lightened(0.13))
-	_tile(Defs.T_LOG_TOP, trunk.lightened(0.35), 0.0, 0.3)
-	_disc(Defs.T_LOG_TOP, 15.5, 15.5, 9.0, trunk.lightened(0.2))
-	_disc(Defs.T_LOG_TOP, 15.5, 15.5, 7.5, trunk.lightened(0.35))
-	_disc(Defs.T_LOG_TOP, 15.5, 15.5, 2.5, trunk.lightened(0.15))
-	# Nadeln
-	var leaf: Color = Defs.COLORS[Defs.LEAVES]
-	_tile(Defs.T_LEAVES, leaf, 0.1, 0.14)
-	for d in [[9, 9], [22, 13], [12, 22], [24, 24]]:
-		_gem(Defs.T_LEAVES, d[0], d[1], 3, leaf.lightened(0.1))
-	# Bretter
-	var plank: Color = Defs.COLORS[Defs.PLANKS]
-	_tile(Defs.T_PLANKS, plank, 0.04, 0.12)
-	for y in [10, 21]:
-		_box(Defs.T_PLANKS, 1, y, 30, 1, plank.darkened(0.2))
-		_box(Defs.T_PLANKS, 1, y + 1, 30, 1, plank.lightened(0.1))
-	# Erze: Kristalle im Fels
+	_tile(Defs.T_SAND, sand, 0.03, 0.08)
+	for d in [[8, 9], [21, 13], [14, 23], [25, 25]]:
+		_gem(Defs.T_SAND, d[0], d[1], 2, Color.WHITE)
+	# Kristall: senkrechte Facetten
+	var cry: Color = Defs.COLORS[Defs.LOG]
+	_tile(Defs.T_LOG_SIDE, cry, 0.3, 0.22)
+	_box(Defs.T_LOG_SIDE, 6, 2, 4, 28, cry.lightened(0.4))
+	_box(Defs.T_LOG_SIDE, 17, 2, 3, 28, cry.lightened(0.2))
+	_box(Defs.T_LOG_SIDE, 24, 2, 4, 28, cry.darkened(0.18))
+	_tile(Defs.T_LOG_TOP, cry.lightened(0.25), 0.0, 0.25)
+	_gem(Defs.T_LOG_TOP, 16, 16, 10, cry.lightened(0.5))
+	_gem(Defs.T_LOG_TOP, 16, 16, 4, Color.WHITE)
+	# Leuchtkristall
+	var glow: Color = Defs.COLORS[Defs.LEAVES]
+	_tile(Defs.T_LEAVES, glow, 0.1, 0.12)
+	_gem(Defs.T_LEAVES, 16, 16, 11, glow.lightened(0.4))
+	_gem(Defs.T_LEAVES, 16, 16, 5, Color.WHITE)
+	# Verbundplatte
+	var panel: Color = Defs.COLORS[Defs.PLANKS]
+	_tile(Defs.T_PLANKS, panel, 0.04, 0.2)
+	_box(Defs.T_PLANKS, 15, 2, 2, 28, panel.darkened(0.16))
+	_box(Defs.T_PLANKS, 4, 25, 8, 2, Color(0.96, 0.65, 0.14))
+	for d in [[5, 5], [26, 5], [26, 26]]:
+		_disc(Defs.T_PLANKS, d[0], d[1], 1.3, panel.darkened(0.35))
+	# Erze: Kristalle im Basalt
 	for o in [[Defs.T_IRON_ORE, Defs.IRON_ORE], [Defs.T_COPPER_ORE, Defs.COPPER_ORE], [Defs.T_COAL_ORE, Defs.COAL_ORE]]:
-		_stone(o[0], stone)
+		_stone(o[0], rock)
 		var oc: Color = Defs.COLORS[o[1]]
-		_gem(o[0], 9, 10, 5, oc)
-		_gem(o[0], 22, 15, 6, oc)
-		_gem(o[0], 12, 23, 4, oc)
+		for g in [[9, 10, 5], [22, 15, 6], [12, 23, 4]]:
+			if o[1] == Defs.COAL_ORE:
+				_gem(o[0], g[0], g[1], g[2] + 1, rock.lightened(0.35))
+			_gem(o[0], g[0], g[1], g[2], oc)
 	# Glas
 	var gl := Color(0.82, 0.94, 0.98)
 	for i in TS:
@@ -153,11 +152,20 @@ static func _terrain() -> void:
 	_tile(Defs.T_CONCRETE, con, 0.03, 0.16)
 	for d in [[5, 5], [26, 5], [5, 26], [26, 26]]:
 		_disc(Defs.T_CONCRETE, d[0], d[1], 1.2, con.darkened(0.25))
-	# Grundgestein
+	# Urgestein
 	var bed: Color = Defs.COLORS[Defs.BEDROCK]
 	_tile(Defs.T_BEDROCK, bed, 0.0, 0.3)
-	_gem(Defs.T_BEDROCK, 11, 12, 6, bed.lightened(0.08))
-	_gem(Defs.T_BEDROCK, 22, 21, 5, bed.lightened(0.08))
+	_gem(Defs.T_BEDROCK, 11, 12, 6, bed.lightened(0.1))
+	_gem(Defs.T_BEDROCK, 22, 21, 5, bed.lightened(0.1))
+
+
+static func _strata(t: int, c: Color) -> void:
+	_tile(t, c)
+	for y0 in [11, 21]:
+		for x in range(2, 30):
+			var y: int = y0 + int(round(sin(x * 0.35 + y0) * 1.6))
+			_p(t, x, y, c.darkened(0.16))
+			_p(t, x, y + 1, c.lightened(0.08))
 
 
 static func _stone(t: int, c: Color) -> void:
@@ -220,8 +228,8 @@ static func _machine(t0: int, col: Color, kind: int) -> void:
 			_rect(s, 5, 7, 2, 2, Color(0.3, 0.9, 0.5))
 			_rect(s, 8, 7, 3, 1, Color(0.95, 0.75, 0.2))
 		4:  # Kiste: Beschläge
-			_rect(s, 0, 7, 16, 2, Color(0.3, 0.3, 0.33))
-			_rect(s, 7, 6, 2, 4, Color(0.85, 0.75, 0.3))
+			_rect(s, 0, 7, 16, 2, Color(0.25, 0.27, 0.32))
+			_rect(s, 6, 6, 4, 4, Color(0.25, 0.8, 0.95))
 		5:  # Zentrale: Emblem
 			_disc(s, 15.5, 15.5, 7.0, Color(0.95, 0.97, 1.0))
 			_gem(s, 16, 16, 4, Color(0.96, 0.65, 0.14))

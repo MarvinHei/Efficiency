@@ -6,6 +6,50 @@ signal goal_changed
 
 const SAVE_PATH := "user://save.json"
 const HOTBAR_N := 7
+## Sternenhimmel mit Gasriese – rein prozedural, ohne Texturen.
+const SKY_SHADER := """
+shader_type sky;
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+void sky() {
+	vec3 d = normalize(EYEDIR);
+	float h = d.y;
+	vec3 top = vec3(0.012, 0.016, 0.05);
+	vec3 hor = vec3(0.2, 0.13, 0.34);
+	vec3 col = mix(hor, top, pow(clamp(h, 0.0, 1.0), 0.4));
+	if (h < 0.0) {
+		col = mix(hor, vec3(0.04, 0.03, 0.09), clamp(-h * 3.0, 0.0, 1.0));
+	}
+	// Sterne
+	vec2 uv = vec2(atan(d.z, d.x), asin(clamp(h, -1.0, 1.0))) * 45.0;
+	vec2 g = floor(uv);
+	vec2 f = fract(uv) - 0.5;
+	float r = hash(g);
+	vec2 off = (vec2(hash(g + 1.3), hash(g + 2.7)) - 0.5) * 0.6;
+	float star = step(0.9, r) * smoothstep(0.14, 0.0, length(f + off));
+	col += star * (0.4 + 0.6 * hash(g + 5.1)) * smoothstep(0.02, 0.3, h) * vec3(0.9, 0.95, 1.0);
+	// Gasriese
+	vec3 pd = normalize(vec3(-0.5, 0.42, -0.76));
+	vec3 right = normalize(cross(pd, vec3(0.0, 1.0, 0.0)));
+	vec3 upv = cross(right, pd);
+	float pr = 0.2;
+	vec2 pp = vec2(dot(d, right), dot(d, upv)) / pr;
+	float rr = dot(pp, pp);
+	if (dot(d, pd) > 0.0 && rr < 1.0) {
+		vec3 n = vec3(pp, sqrt(1.0 - rr));
+		float lit = max(dot(n, normalize(vec3(-0.55, 0.45, 0.7))), 0.0);
+		float bands = 0.5 + 0.5 * sin(pp.y * 11.0 + sin(pp.x * 3.0) * 0.8);
+		vec3 pc = mix(vec3(0.85, 0.48, 0.3), vec3(0.98, 0.82, 0.6), bands);
+		col = pc * (0.06 + lit) ;
+	} else if (dot(d, pd) > 0.0) {
+		col += vec3(0.5, 0.35, 0.6) * smoothstep(1.5, 1.0, sqrt(rr)) * 0.25;
+	}
+	COLOR = col;
+}
+"""
 
 var world: World
 var factory: Factory
@@ -75,19 +119,19 @@ func _ready() -> void:
 
 func _setup_environment() -> void:
 	var env := Environment.new()
-	var horizon := Color(0.86, 0.9, 0.94)
-	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.3, 0.5, 0.86)
-	sm.sky_horizon_color = horizon
-	sm.ground_horizon_color = horizon
-	sm.ground_bottom_color = Color(0.55, 0.65, 0.75)
-	sm.sun_angle_max = 0.0
+	var horizon := Color(0.2, 0.13, 0.34)
+	var sh := Shader.new()
+	sh.code = SKY_SHADER
+	var sm := ShaderMaterial.new()
+	sm.shader = sh
 	var sky := Sky.new()
 	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.8, 0.85, 0.95)
+	env.ambient_light_color = Color(0.7, 0.72, 0.95)
 	env.ambient_light_energy = 0.7
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
@@ -187,7 +231,7 @@ func _process(delta: float) -> void:
 			player.active = true
 			hud.set_loading(-1.0)
 			if tier == 0 and delivered.is_empty():
-				hud.toast("Willkommen! Setze einen Bohrer auf ein Erzvorkommen und verbinde ihn per Förderband mit dem Schmelzofen.", 7.0)
+				hud.toast("Willkommen auf dem Mond! Setze einen Bohrer auf ein Erzvorkommen und verbinde ihn per Förderband mit dem Schmelzofen.", 7.0)
 			if OS.get_cmdline_user_args().has("--touchtest"):
 				_touchtest()
 			elif _test:
@@ -430,6 +474,9 @@ func _selftest_build() -> void:
 	player.position = Vector3(7.5, y + 4.0, 14.5)
 	player.yaw = -0.7
 	player.pitch = -0.42
+	if OS.get_cmdline_user_args().has("--sky"):
+		player.yaw = 0.58
+		player.pitch = 0.3
 	Engine.time_scale = 3.0
 
 

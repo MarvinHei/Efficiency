@@ -63,24 +63,24 @@ const T_BELT_SIDE := 16
 const T_MACHINE := 17  # je Maschine 3 Kacheln: Seite, Front, Oben
 
 const NAMES := {
-	GRASS: "Gras", DIRT: "Erde", STONE: "Stein", SAND: "Sand", LOG: "Holz", LEAVES: "Laub",
-	PLANKS: "Bretter", IRON_ORE: "Eisenerz", COPPER_ORE: "Kupfererz", COAL_ORE: "Kohleerz",
-	GLASS: "Glas", CONCRETE: "Beton", BEDROCK: "Grundgestein",
+	GRASS: "Mondstaub", DIRT: "Regolith", STONE: "Basalt", SAND: "Quarzsand", LOG: "Kristall", LEAVES: "Leuchtkristall",
+	PLANKS: "Verbundplatte", IRON_ORE: "Eisenerz", COPPER_ORE: "Kupfererz", COAL_ORE: "Kohlenstofferz",
+	GLASS: "Glas", CONCRETE: "Beton", BEDROCK: "Urgestein",
 	BELT: "Förderband", MINER: "Bohrer", SMELTER: "Schmelzofen", CONSTRUCTOR: "Konstruktor",
-	ASSEMBLER: "Montageanlage", CHEST: "Lagerkiste", HUB: "Zentrale", SPLITTER: "Verteiler",
-	IRON_INGOT: "Eisenbarren", COPPER_INGOT: "Kupferbarren", COAL: "Kohle",
+	ASSEMBLER: "Montageanlage", CHEST: "Lagercontainer", HUB: "Zentrale", SPLITTER: "Verteiler",
+	IRON_INGOT: "Eisenbarren", COPPER_INGOT: "Kupferbarren", COAL: "Kohlenstoff",
 	IRON_PLATE: "Eisenplatte", IRON_ROD: "Eisenstange", WIRE: "Draht", CIRCUIT: "Schaltkreis",
 	STEEL: "Stahlbarren", FRAME: "Rahmen", MOTOR: "Motor",
 }
 
 const COLORS := {
-	GRASS: Color(0.45, 0.74, 0.5), DIRT: Color(0.66, 0.46, 0.36), STONE: Color(0.56, 0.61, 0.68),
-	SAND: Color(0.95, 0.86, 0.68), LOG: Color(0.5, 0.36, 0.3), LEAVES: Color(0.16, 0.46, 0.42),
-	PLANKS: Color(0.86, 0.68, 0.46), IRON_ORE: Color(0.8, 0.36, 0.3), COPPER_ORE: Color(0.16, 0.72, 0.66),
-	COAL_ORE: Color(0.14, 0.15, 0.2), GLASS: Color(0.75, 0.9, 0.95), CONCRETE: Color(0.84, 0.85, 0.86),
-	BEDROCK: Color(0.2, 0.2, 0.26),
+	GRASS: Color(0.66, 0.62, 0.76), DIRT: Color(0.42, 0.38, 0.52), STONE: Color(0.32, 0.36, 0.48),
+	SAND: Color(0.8, 0.92, 0.96), LOG: Color(0.22, 0.78, 0.86), LEAVES: Color(1.0, 0.5, 0.9),
+	PLANKS: Color(0.8, 0.83, 0.88), IRON_ORE: Color(0.92, 0.4, 0.32), COPPER_ORE: Color(0.98, 0.68, 0.2),
+	COAL_ORE: Color(0.08, 0.08, 0.12), GLASS: Color(0.75, 0.9, 0.95), CONCRETE: Color(0.84, 0.85, 0.86),
+	BEDROCK: Color(0.13, 0.11, 0.2),
 	BELT: Color(0.25, 0.26, 0.3), MINER: Color(0.85, 0.62, 0.15), SMELTER: Color(0.6, 0.27, 0.2),
-	CONSTRUCTOR: Color(0.3, 0.45, 0.68), ASSEMBLER: Color(0.48, 0.36, 0.68), CHEST: Color(0.6, 0.42, 0.22),
+	CONSTRUCTOR: Color(0.3, 0.45, 0.68), ASSEMBLER: Color(0.48, 0.36, 0.68), CHEST: Color(0.62, 0.66, 0.72),
 	HUB: Color(0.2, 0.58, 0.78), SPLITTER: Color(0.33, 0.6, 0.42),
 	IRON_INGOT: Color(0.78, 0.78, 0.8), COPPER_INGOT: Color(0.9, 0.52, 0.25), COAL: Color(0.13, 0.13, 0.15),
 	IRON_PLATE: Color(0.66, 0.68, 0.72), IRON_ROD: Color(0.6, 0.62, 0.66), WIRE: Color(0.95, 0.6, 0.2),
@@ -90,13 +90,13 @@ const COLORS := {
 
 # Abbauzeit von Hand in Sekunden (< 0: unzerstörbar)
 const HARDNESS := {
-	GRASS: 0.45, DIRT: 0.45, STONE: 1.0, SAND: 0.35, LOG: 0.8, LEAVES: 0.15, PLANKS: 0.6,
+	GRASS: 0.45, DIRT: 0.45, STONE: 1.0, SAND: 0.35, LOG: 0.8, LEAVES: 0.5, PLANKS: 0.6,
 	IRON_ORE: 1.3, COPPER_ORE: 1.3, COAL_ORE: 1.1, GLASS: 0.3, CONCRETE: 1.2, BEDROCK: -1.0,
 	BELT: 0.25, MINER: 0.5, SMELTER: 0.5, CONSTRUCTOR: 0.5, ASSEMBLER: 0.5, CHEST: 0.5, HUB: 0.8, SPLITTER: 0.4,
 }
 
 # Was man beim Abbau von Hand erhält (Standard: der Block selbst)
-const DROPS := {GRASS: DIRT, COAL_ORE: COAL, LEAVES: 0, BEDROCK: 0}
+const DROPS := {COAL_ORE: COAL, BEDROCK: 0}
 
 # Worauf ein Bohrer arbeiten kann -> gefördertes Item
 const MINEABLE := {IRON_ORE: IRON_ORE, COPPER_ORE: COPPER_ORE, COAL_ORE: COAL, STONE: STONE, SAND: SAND}
