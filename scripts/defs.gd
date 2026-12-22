@@ -18,6 +18,12 @@ const COAL_ORE := 10
 const GLASS := 11
 const CONCRETE := 12
 const BEDROCK := 13
+const RUST := 14
+const ICE := 15
+const OBSIDIAN := 16
+const MAGMA := 17
+const AMETHYST := 18
+const MOSS := 19
 # Fabrikblöcke (>= 20), Maschinen mit Bedienfeld (>= 21)
 const BELT := 20
 const MINER := 21
@@ -27,6 +33,7 @@ const ASSEMBLER := 24
 const CHEST := 25
 const HUB := 26
 const SPLITTER := 27
+const ROCKET := 28  # wird nicht als Block gesetzt: das Aufstellen startet den Abflug
 # Reine Items (nicht platzierbar, >= 40). Die Item-ID ist zugleich die Atlas-Kachel.
 const IRON_INGOT := 40
 const COPPER_INGOT := 41
@@ -38,6 +45,10 @@ const CIRCUIT := 46
 const STEEL := 47
 const FRAME := 48
 const MOTOR := 49
+const ROCKET_PART := 50
+
+## So viele Raketenmodule kostet die Rakete.
+const ROCKET_NEED := 20
 
 # Richtungen: 0 Nord (-Z), 1 Ost (+X), 2 Süd (+Z), 3 West (-X)
 const DIRV: Array[Vector3i] = [Vector3i(0, 0, -1), Vector3i(1, 0, 0), Vector3i(0, 0, 1), Vector3i(-1, 0, 0)]
@@ -62,6 +73,15 @@ const T_BELT_TOP := 15
 const T_BELT_SIDE := 16
 const T_MACHINE := 17  # je Maschine 3 Kacheln: Seite, Front, Oben
 const T_WHITE := 38
+const T_ROCKET := 39
+# Nur als Variantenkacheln vorhanden (VAR_BASE + Kachel * 4 + Variante)
+const X_RUST := 15
+const X_ICE := 16
+const X_OBSIDIAN := 17
+const X_MAGMA := 18
+const X_AME_SIDE := 19
+const X_AME_TOP := 20
+const X_MOSS := 21
 const VAR_BASE := 64  # je Geländekachel 4 Varianten: VAR_BASE + Kachel * 4 + Variante
 const ICON_BASE := 200  # eingefärbte Symbole für Blöcke mit Farbübergang
 
@@ -69,6 +89,8 @@ const NAMES := {
 	GRASS: "Mondstaub", DIRT: "Regolith", STONE: "Basalt", SAND: "Quarzsand", LOG: "Kristall", LEAVES: "Leuchtkristall",
 	PLANKS: "Verbundplatte", IRON_ORE: "Eisenerz", COPPER_ORE: "Kupfererz", COAL_ORE: "Kohlenstofferz",
 	GLASS: "Glas", CONCRETE: "Beton", BEDROCK: "Urgestein",
+	RUST: "Rostsand", ICE: "Eis", OBSIDIAN: "Obsidian", MAGMA: "Magmagestein", AMETHYST: "Amethyst", MOSS: "Leuchtmoos",
+	ROCKET: "Rakete", ROCKET_PART: "Raketenmodul",
 	BELT: "Förderband", MINER: "Bohrer", SMELTER: "Schmelzofen", CONSTRUCTOR: "Konstruktor",
 	ASSEMBLER: "Montageanlage", CHEST: "Lagercontainer", HUB: "Zentrale", SPLITTER: "Verteiler",
 	IRON_INGOT: "Eisenbarren", COPPER_INGOT: "Kupferbarren", COAL: "Kohlenstoff",
@@ -82,6 +104,9 @@ const COLORS := {
 	PLANKS: Color(0.8, 0.83, 0.88), IRON_ORE: Color(0.92, 0.4, 0.32), COPPER_ORE: Color(0.98, 0.68, 0.2),
 	COAL_ORE: Color(0.08, 0.08, 0.12), GLASS: Color(0.75, 0.9, 0.95), CONCRETE: Color(0.84, 0.85, 0.86),
 	BEDROCK: Color(0.13, 0.11, 0.2),
+	RUST: Color(0.74, 0.4, 0.3), ICE: Color(0.72, 0.9, 1.0), OBSIDIAN: Color(0.17, 0.14, 0.24),
+	MAGMA: Color(1.0, 0.5, 0.12), AMETHYST: Color(0.66, 0.4, 0.95), MOSS: Color(0.25, 0.74, 0.62),
+	ROCKET: Color(0.92, 0.93, 0.96), ROCKET_PART: Color(0.9, 0.9, 0.95),
 	BELT: Color(0.25, 0.26, 0.3), MINER: Color(0.85, 0.62, 0.15), SMELTER: Color(0.6, 0.27, 0.2),
 	CONSTRUCTOR: Color(0.3, 0.45, 0.68), ASSEMBLER: Color(0.48, 0.36, 0.68), CHEST: Color(0.62, 0.66, 0.72),
 	HUB: Color(0.2, 0.58, 0.78), SPLITTER: Color(0.33, 0.6, 0.42),
@@ -95,6 +120,7 @@ const COLORS := {
 const HARDNESS := {
 	GRASS: 0.45, DIRT: 0.45, STONE: 1.0, SAND: 0.35, LOG: 0.8, LEAVES: 0.5, PLANKS: 0.6,
 	IRON_ORE: 1.3, COPPER_ORE: 1.3, COAL_ORE: 1.1, GLASS: 0.3, CONCRETE: 1.2, BEDROCK: -1.0,
+	RUST: 0.4, ICE: 0.6, OBSIDIAN: 1.4, MAGMA: 1.2, AMETHYST: 0.8, MOSS: 0.45,
 	BELT: 0.25, MINER: 0.5, SMELTER: 0.5, CONSTRUCTOR: 0.5, ASSEMBLER: 0.5, CHEST: 0.5, HUB: 0.8, SPLITTER: 0.4,
 }
 
@@ -117,6 +143,7 @@ const RECIPES := [
 	{"m": ASSEMBLER, "in": {IRON_INGOT: 2, COAL: 1}, "out": STEEL, "n": 2, "t": 4.0},
 	{"m": ASSEMBLER, "in": {STEEL: 2, IRON_ROD: 2}, "out": FRAME, "n": 1, "t": 5.0},
 	{"m": ASSEMBLER, "in": {FRAME: 1, CIRCUIT: 2}, "out": MOTOR, "n": 1, "t": 6.0},
+	{"m": ASSEMBLER, "in": {MOTOR: 1, STEEL: 2}, "out": ROCKET_PART, "n": 1, "t": 8.0},
 ]
 
 # Herstellung von Hand im Menü. "tier": nötige Anzahl abgeschlossener Meilensteine.
@@ -129,13 +156,14 @@ const CRAFTS := [
 	{"out": CONSTRUCTOR, "n": 1, "cost": {IRON_INGOT: 10, COPPER_INGOT: 5}, "tier": 1},
 	{"out": SPLITTER, "n": 1, "cost": {IRON_PLATE: 3}, "tier": 2},
 	{"out": ASSEMBLER, "n": 1, "cost": {IRON_PLATE: 10, WIRE: 10}, "tier": 2},
+	{"out": ROCKET, "n": 1, "cost": {ROCKET_PART: ROCKET_NEED}, "tier": 4},
 ]
 
 const MILESTONES := [
 	{"name": "Erste Schmelze", "need": {IRON_INGOT: 10}, "reward": "Konstruktor freigeschaltet"},
 	{"name": "Grundbauteile", "need": {IRON_PLATE: 20, WIRE: 20}, "reward": "Montageanlage und Verteiler freigeschaltet"},
-	{"name": "Elektronik", "need": {CIRCUIT: 15, CONCRETE: 20}, "reward": "Bereit für die Schwerindustrie"},
-	{"name": "Schwerindustrie", "need": {STEEL: 20, FRAME: 10, MOTOR: 5}, "reward": "Fabrik vollendet!"},
+	{"name": "Elektronik", "need": {CIRCUIT: 15, CONCRETE: 20}, "reward": "Stahl, Rahmen und Motoren warten"},
+	{"name": "Schwerindustrie", "need": {STEEL: 20, FRAME: 10, MOTOR: 5}, "reward": "Raketenbau freigeschaltet"},
 ]
 
 const STARTER_KIT := {HUB: 1, MINER: 2, SMELTER: 1, BELT: 24, CHEST: 1}
@@ -145,9 +173,9 @@ static var tiles: Array = _mk_tiles()
 static var opaque: PackedByteArray = _mk_flags([AIR, GLASS, BELT])
 static var solid: PackedByteArray = _mk_flags([AIR, BELT])
 # Blöcke, deren Farbe über die Eckpunkte in die Nachbarn übergeht
-static var tinted: PackedByteArray = _mk_set([GRASS, DIRT, STONE, SAND, BEDROCK])
+static var tinted: PackedByteArray = _mk_set([GRASS, DIRT, STONE, SAND, BEDROCK, RUST, ICE, OBSIDIAN, MOSS])
 # Blöcke, die zur Mischfarbe an gemeinsamen Eckpunkten beitragen (Erze zählen als Basalt)
-static var blend: PackedByteArray = _mk_set([GRASS, DIRT, STONE, SAND, BEDROCK, IRON_ORE, COPPER_ORE, COAL_ORE])
+static var blend: PackedByteArray = _mk_set([GRASS, DIRT, STONE, SAND, BEDROCK, RUST, ICE, OBSIDIAN, MOSS, IRON_ORE, COPPER_ORE, COAL_ORE])
 static var blend_col: Array[Color] = _mk_blend_col()
 
 
@@ -158,9 +186,11 @@ static func _mk_tiles() -> Array:
 	t[GRASS] = [T_GRASS_TOP, T_GRASS_TOP, T_GRASS_TOP, T_GRASS_TOP]
 	for p in [[DIRT, T_DIRT], [STONE, T_STONE], [SAND, T_SAND], [LEAVES, T_LEAVES], [PLANKS, T_PLANKS],
 			[IRON_ORE, T_IRON_ORE], [COPPER_ORE, T_COPPER_ORE], [COAL_ORE, T_COAL_ORE], [GLASS, T_GLASS],
-			[CONCRETE, T_CONCRETE], [BEDROCK, T_BEDROCK]]:
+			[CONCRETE, T_CONCRETE], [BEDROCK, T_BEDROCK],
+			[RUST, X_RUST], [ICE, X_ICE], [OBSIDIAN, X_OBSIDIAN], [MAGMA, X_MAGMA], [MOSS, X_MOSS]]:
 		t[p[0]] = [p[1], p[1], p[1], p[1]]
 	t[LOG] = [T_LOG_TOP, T_LOG_SIDE, T_LOG_TOP, T_LOG_SIDE]
+	t[AMETHYST] = [X_AME_TOP, X_AME_SIDE, X_AME_TOP, X_AME_SIDE]
 	t[BELT] = [T_BELT_TOP, T_BELT_SIDE, T_BELT_SIDE, T_BELT_SIDE]
 	for k in 7:
 		var b := T_MACHINE + k * 3
@@ -206,6 +236,10 @@ static func icon_tile(id: int) -> int:
 		return ICON_BASE + id
 	if id == BELT:
 		return T_BELT_TOP
+	if id == ROCKET:
+		return T_ROCKET
+	if id < 20:
+		return VAR_BASE + tiles[id][1] * 4
 	return tiles[id][1]
 
 

@@ -108,11 +108,11 @@ static func _vn(x: float, y: float, s: int) -> float:
 ## Graustufen-Detail für Geländeblöcke. Die Farbe kommt im Spiel aus den Eckpunkten,
 ## dadurch gehen benachbarte Blöcke weich ineinander über. Zum Kachelrand hin läuft das
 ## Muster aus, damit alle Varianten nahtlos aneinander passen.
-## kind: 0 Mondstaub, 1 Regolith, 2 Basalt, 3 Quarzsand, 4 Urgestein
+## kind: 0 Mondstaub, 1 Regolith, 2 Basalt, 3 Quarzsand, 4 Urgestein, 5 Eis, 6 Obsidian, 7 Rostsand, 8 Leuchtmoos
 static func _gray(kind: int, x: int, y: int, s: int) -> float:
 	var edge := minf(1.0, mini(mini(x, 31 - x), mini(y, 31 - y)) / 5.0)
 	var n := _vn(x / 9.0, y / 9.0, s) * 0.6 + _vn(x / 3.5, y / 3.5, s + 9) * 0.4
-	var amp: float = [0.2, 0.14, 0.18, 0.08, 0.3][kind]
+	var amp: float = [0.2, 0.14, 0.18, 0.08, 0.3, 0.07, 0.1, 0.16, 0.22][kind]
 	var v := 0.86 + (n - 0.5) * amp * edge
 	match kind:
 		0:
@@ -141,6 +141,27 @@ static func _gray(kind: int, x: int, y: int, s: int) -> float:
 			v += sin((y + sin(x * 0.3 + s) * 2.0) * 0.9) * 0.025 * edge
 			if _hash(x, y, s + 5) > 0.985:
 				v = 1.0
+		5:
+			# feine helle Risse und ein Glanzstreifen
+			if absf(_vn(x / 8.0, y / 8.0, s + 60) - 0.5) < 0.022:
+				v += 0.14 * edge
+			v += clampf(1.0 - absf((x + y) - 26.0 - (s % 4) * 5.0) / 3.0, 0.0, 1.0) * 0.07 * edge
+		6:
+			# glasige Bruchkanten
+			var q := _vn(x / 10.0, y / 10.0, s + 90)
+			v += (0.1 if fmod(q * 5.0, 1.0) < 0.12 else -0.02) * edge
+			if absf(_vn(x / 6.0, y / 6.0, s + 91) - 0.5) < 0.02:
+				v -= 0.2 * edge
+		7:
+			v += sin((y + sin(x * 0.22 + s) * 3.0) * 0.7) * 0.05 * edge
+			if _hash(x / 2, y / 2, s + 5) > 0.95:
+				v -= 0.12 * edge
+		8:
+			var cell := _hash(x / 3, y / 3, s + 8)
+			if cell > 0.72:
+				v += 0.14 * edge
+			elif cell < 0.2:
+				v -= 0.1 * edge
 	return clampf(v, 0.0, 1.0)
 
 
@@ -177,7 +198,8 @@ static func _terrain() -> void:
 	_box(Defs.T_WHITE, 0, 0, 32, 32, Color.WHITE)
 	# Gelände mit Farbübergang: je 4 Graustufen-Varianten plus ein eingefärbtes Symbol
 	var kinds := [[Defs.T_GRASS_TOP, Defs.GRASS, 0], [Defs.T_DIRT, Defs.DIRT, 1], [Defs.T_STONE, Defs.STONE, 2],
-		[Defs.T_SAND, Defs.SAND, 3], [Defs.T_BEDROCK, Defs.BEDROCK, 4]]
+		[Defs.T_SAND, Defs.SAND, 3], [Defs.T_BEDROCK, Defs.BEDROCK, 4], [Defs.X_ICE, Defs.ICE, 5],
+		[Defs.X_OBSIDIAN, Defs.OBSIDIAN, 6], [Defs.X_RUST, Defs.RUST, 7], [Defs.X_MOSS, Defs.MOSS, 8]]
 	for e in kinds:
 		var base: Color = Defs.blend_col[e[1]]
 		for v in 4:
@@ -235,6 +257,32 @@ static func _terrain() -> void:
 	_tile(Defs.T_CONCRETE, con, 0.03, 0.16)
 	for d in [[5, 5], [26, 5], [5, 26], [26, 26]]:
 		_disc(Defs.T_CONCRETE, d[0], d[1], 1.2, con.darkened(0.25))
+	# Magmagestein: dunkle Kruste mit glühenden Adern, je Variante anders
+	for v in 4:
+		var mt: int = Defs.VAR_BASE + Defs.X_MAGMA * 4 + v
+		for y in TS:
+			for x in TS:
+				var edge := minf(1.0, mini(mini(x, 31 - x), mini(y, 31 - y)) / 4.0)
+				var m := absf(_vn(x / 7.0, y / 7.0, 700 + v) * 0.7 + _vn(x / 3.0, y / 3.0, 720 + v) * 0.3 - 0.5)
+				var crust := Color(0.2, 0.13, 0.15) * (0.9 + 0.3 * _vn(x / 4.0, y / 4.0, 740 + v))
+				var heat := clampf(1.0 - m / (0.035 + 0.05 * (1.0 - edge)), 0.0, 1.0)
+				var col := crust.lerp(Color(1.0, 0.42, 0.08), clampf(heat * 1.6, 0.0, 1.0)).lerp(Color(1.0, 0.92, 0.5), heat * heat * 0.8)
+				col.a = 1.0
+				_p(mt, x, y, col)
+	# Amethyst
+	var ame: Color = Defs.COLORS[Defs.AMETHYST]
+	var a_side: int = Defs.VAR_BASE + Defs.X_AME_SIDE * 4
+	var a_top: int = Defs.VAR_BASE + Defs.X_AME_TOP * 4
+	_tile(a_side, ame, 0.3, 0.22)
+	_box(a_side, 5, 2, 3, 28, ame.lightened(0.45))
+	_box(a_side, 13, 2, 5, 28, ame.lightened(0.18))
+	_box(a_side, 23, 2, 4, 28, ame.darkened(0.2))
+	_tile(a_top, ame.lightened(0.2), 0.0, 0.25)
+	_gem(a_top, 16, 16, 10, ame.lightened(0.45))
+	_gem(a_top, 16, 16, 4, Color.WHITE)
+	for v in range(1, 4):
+		_copy(a_side, a_side + v)
+		_copy(a_top, a_top + v)
 	# Gebaute Blöcke haben keine Varianten: Grundkachel in alle vier Plätze kopieren
 	for t in [Defs.T_LOG_SIDE, Defs.T_LOG_TOP, Defs.T_LEAVES, Defs.T_PLANKS, Defs.T_GLASS, Defs.T_CONCRETE]:
 		for v in 4:
@@ -383,3 +431,27 @@ static func _items() -> void:
 		_rect(t, x, 6, 1, 5, c.darkened(0.3))
 	_rect(t, 12, 7, 3, 2, Color(0.75, 0.75, 0.78))
 	_rect(t, 3, 12, 8, 1, Color(0.2, 0.2, 0.24))
+	# Raketenmodul: Rumpfsegment mit Fenster
+	t = Defs.ROCKET_PART
+	c = Defs.COLORS[Defs.ROCKET_PART]
+	_rect(t, 3, 3, 10, 10, c)
+	_rect(t, 3, 3, 2, 10, c.lightened(0.4))
+	_rect(t, 11, 3, 2, 10, c.darkened(0.25))
+	_rect(t, 3, 3, 10, 1, Color(0.96, 0.65, 0.14))
+	_rect(t, 3, 12, 10, 1, Color(0.96, 0.65, 0.14))
+	_disc(t, 15.5, 15.5, 5.0, Color(0.15, 0.2, 0.3))
+	_disc(t, 15.5, 15.5, 3.5, Color(0.35, 0.8, 0.95))
+	# Rakete (Symbol)
+	t = Defs.T_ROCKET
+	var rc := Color(0.92, 0.93, 0.96)
+	for y in range(1, 12):
+		var w := 1 if y < 2 else (2 if y < 4 else 3)
+		_rect(t, 8 - w, y, w * 2, 1, Color(0.9, 0.3, 0.2) if y < 4 else rc)
+		_px(t, 8 + w - 1, y, (Color(0.9, 0.3, 0.2) if y < 4 else rc).darkened(0.25))
+	_rect(t, 7, 5, 2, 2, Color(0.35, 0.8, 0.95))
+	for k in 3:
+		_rect(t, 4 - k + 1, 9 + k, 1, 3, Color(0.9, 0.3, 0.2))
+		_rect(t, 10 + k, 9 + k, 1, 3, Color(0.9, 0.3, 0.2))
+	_rect(t, 7, 12, 2, 1, Color(0.3, 0.3, 0.35))
+	_rect(t, 7, 13, 2, 2, Color(1.0, 0.7, 0.15))
+	_px(t, 7, 15, Color(1.0, 0.9, 0.4))

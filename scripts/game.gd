@@ -26,12 +26,12 @@ void sky() {
 		col = mix(hor, vec3(0.04, 0.03, 0.09), clamp(-h * 3.0, 0.0, 1.0));
 	}
 	// Sterne
-	vec2 uv = vec2(atan(d.z, d.x), asin(clamp(h, -1.0, 1.0))) * 45.0;
-	vec2 g = floor(uv);
-	vec2 f = fract(uv) - 0.5;
-	float r = hash(g);
-	vec2 off = (vec2(hash(g + 1.3), hash(g + 2.7)) - 0.5) * 0.6;
-	float star = step(0.9, r) * smoothstep(0.14, 0.0, length(f + off));
+	// Sterne: Punkte in einem 3D-Raster, das die Himmelskugel schneidet (keine Verzerrung am Zenit)
+	vec3 sp = d * 70.0;
+	vec3 g3 = floor(sp);
+	vec2 g = g3.xy + g3.z * vec2(17.0, 59.0);
+	vec3 off = vec3(hash(g + 1.3), hash(g + 2.7), hash(g + 4.1)) - 0.5;
+	float star = step(0.78, hash(g)) * smoothstep(0.2, 0.0, length(fract(sp) - 0.5 + off * 0.5));
 	col += star * (0.4 + 0.6 * hash(g + 5.1)) * smoothstep(0.02, 0.3, h) * vec3(0.9, 0.95, 1.0);
 	// Gasriese
 	vec3 pd = normalize(vec3(-0.5, 0.42, -0.76));
@@ -66,12 +66,15 @@ var rot := 0
 var tier := 0
 var delivered := {}
 var ready_to_play := false
+var launched := false
+var cutscene: Cutscene
 
 var _save_t := 0.0
 var _saved_player: Array = []
 var _test := false
 var _test_t := 0.0
 var _test_shot := ""
+var _view_at := false
 var _sfx: Array[AudioStreamPlayer] = []
 var _particles: CPUParticles3D
 var _music: AudioStreamPlayer
@@ -80,7 +83,7 @@ var music_on := true
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
-	_test = args.has("--selftest") or args.has("--touchtest")
+	_test = args.has("--selftest") or args.has("--touchtest") or args.has("--cutscene") or args.has("--goaltest")
 	for a in args:
 		if a.begins_with("--shot="):
 			_test_shot = a.substr(7)
@@ -109,6 +112,11 @@ func _ready() -> void:
 		_new_game()
 	else:
 		_apply_save(data)
+	for a in args:
+		if a.begins_with("--at="):
+			var xz := a.substr(5).split(",")
+			player.position = Vector3(float(xz[0]) + 0.5, Defs.CH, float(xz[1]) + 0.5)
+			_view_at = true
 	var mobile := OS.has_feature("mobile")
 	var r := 5 if mobile else 7
 	world.setup(seed, r)
@@ -263,14 +271,32 @@ func new_world() -> void:
 func _process(delta: float) -> void:
 	if not ready_to_play:
 		hud.set_loading(float(world.meshed_count) / world.initial_target())
+		if OS.get_cmdline_user_args().has("--cutscene"):
+			OS.delay_msec(25)  # Filmaufnahme: den Lade-Threads Zeit geben
 		if world.initial_done():
 			ready_to_play = true
 			if _saved_player.is_empty():
-				player.position.y = world.top_y(0, 0) + 1.0
+				player.position.y = world.top_y(floori(player.position.x), floori(player.position.z)) + 1.0
 			player.active = true
 			hud.set_loading(-1.0)
+			if _view_at:
+				# Entwickleransicht: schwebender Blick über die Landschaft
+				player.active = false
+				player.position.y += 14.0
+				for a in OS.get_cmdline_user_args():
+					if a.begins_with("--look="):
+						player.yaw = float(a.substr(7))
+				player.pitch = -0.38
+				_test_t = 9.0
+				return
+			if OS.get_cmdline_user_args().has("--cutscene"):
+				_cutscene_demo()
+				return
+			if OS.get_cmdline_user_args().has("--goaltest"):
+				_goaltest()
+				return
 			if tier == 0 and delivered.is_empty():
-				hud.toast("Willkommen auf dem Mond! Setze einen Bohrer auf ein Erzvorkommen und verbinde ihn per Förderband mit dem Schmelzofen.", 7.0)
+				hud.toast("Willkommen auf dem Mond! Setze einen Bohrer auf eine Erzquelle und verbinde ihn per Förderband mit dem Schmelzofen. Fertige Teile lieferst du in der Zentrale ab.", 8.0)
 			if OS.get_cmdline_user_args().has("--touchtest"):
 				_touchtest()
 			elif _test:
@@ -281,7 +307,16 @@ func _process(delta: float) -> void:
 		save()
 	if _test:
 		_test_t += delta
-		if _test_t > 14.0 and not OS.get_cmdline_user_args().has("--touchtest"):
+		var args := OS.get_cmdline_user_args()
+		if args.has("--cutscene"):
+			if cutscene != null and cutscene.t > 28.5:
+				get_tree().quit()
+		elif _view_at:
+			if _test_t > 14.0:
+				_test_t = -1e9
+				get_viewport().get_texture().get_image().save_png(_test_shot)
+				get_tree().quit()
+		elif _test_t > 14.0 and not args.has("--touchtest") and not args.has("--goaltest"):
 			_selftest_finish()
 
 
@@ -362,36 +397,62 @@ func craft(i: int) -> void:
 
 # ---------- Meilensteine ----------
 
+## Die Zentrale nimmt alles an: Was das aktuelle Ziel braucht, zählt für den Meilenstein,
+## alles andere landet im Inventar (so staut sich kein Förderband).
 func hub_deliver(item: int) -> bool:
-	if tier >= Defs.MILESTONES.size():
-		return false
-	var need: Dictionary = Defs.MILESTONES[tier]["need"]
-	if not need.has(item) or delivered.get(item, 0) >= need[item]:
-		return false
-	delivered[item] = delivered.get(item, 0) + 1
-	for k in need:
-		if delivered.get(k, 0) < need[k]:
-			goal_changed.emit()
+	if tier < Defs.MILESTONES.size():
+		var need: Dictionary = Defs.MILESTONES[tier]["need"]
+		if need.has(item) and delivered.get(item, 0) < need[item]:
+			delivered[item] = delivered.get(item, 0) + 1
+			_check_milestone()
 			return true
+	add_item(item, 1)
+	return true
+
+
+func _check_milestone() -> void:
 	var ms: Dictionary = Defs.MILESTONES[tier]
+	for k in ms["need"]:
+		if delivered.get(k, 0) < ms["need"][k]:
+			goal_changed.emit()
+			return
 	tier += 1
 	delivered = {}
-	hud.toast("Meilenstein „%s“ geschafft! %s" % [ms["name"], ms["reward"]], 6.0)
+	var extra := ""
+	if tier >= Defs.MILESTONES.size():
+		extra = " Endziel: Stelle %d Raketenmodule her und baue die Rakete." % Defs.ROCKET_NEED
+	hud.toast("Meilenstein „%s“ geschafft! %s.%s" % [ms["name"], ms["reward"], extra], 7.0)
 	sfx(2)
 	goal_changed.emit()
 	changed.emit()
-	return true
+	save()
+
+
+## Was vom aktuellen Ziel liegt gerade im Inventar und könnte abgeliefert werden?
+func deliverable() -> int:
+	if tier >= Defs.MILESTONES.size():
+		return 0
+	var need: Dictionary = Defs.MILESTONES[tier]["need"]
+	var n := 0
+	for k in need:
+		n += mini(count(k), need[k] - delivered.get(k, 0))
+	return n
 
 
 func deliver_from_inventory() -> void:
 	if tier >= Defs.MILESTONES.size():
 		return
-	var need: Dictionary = Defs.MILESTONES[tier]["need"].duplicate()
-	var t := tier
+	var need: Dictionary = Defs.MILESTONES[tier]["need"]
+	var moved := 0
 	for k in need:
-		while tier == t and count(k) > 0 and delivered.get(k, 0) < need[k]:
-			take_item(k, 1)
-			hub_deliver(k)
+		var n: int = mini(count(k), need[k] - delivered.get(k, 0))
+		if n > 0 and take_item(k, n):
+			delivered[k] = delivered.get(k, 0) + n
+			moved += n
+	if moved == 0:
+		hud.toast("Dir fehlen noch Teile für dieses Ziel – stelle sie her und nimm sie aus den Maschinen.", 4.0)
+		return
+	_check_milestone()
 
 
 # ---------- Bauen / Abbauen ----------
@@ -413,6 +474,14 @@ func use_at(hit: Dictionary) -> void:
 		return
 	var t := p + n
 	if t.y < 1 or t.y >= Defs.CH - 1 or world.get_blockv(t) != 0:
+		return
+	if item == Defs.ROCKET:
+		for dy in range(1, 12):
+			if t.y + dy < Defs.CH and world.get_block(t.x, t.y + dy, t.z) != 0:
+				hud.toast("Die Rakete braucht freien Himmel über sich.", 3.0)
+				return
+		take_item(item, 1)
+		start_launch(t)
 		return
 	if item != Defs.BELT and player.intersects_block(t):
 		return
@@ -442,6 +511,42 @@ func break_block(p: Vector3i) -> void:
 	sfx(1)
 
 
+# ---------- Raketenstart ----------
+
+func start_launch(cell: Vector3i) -> void:
+	launched = true
+	save()
+	player.release_touches()
+	player.active = false
+	hud.close_modal()
+	hud.visible = false
+	if _music != null:
+		_music.stop()
+	cutscene = Cutscene.new()
+	cutscene.game = self
+	add_child(cutscene)
+	cutscene.begin(Vector3(cell.x + 0.5, cell.y, cell.z + 0.5), player.position)
+
+
+func end_launch() -> void:
+	cutscene = null
+	player.cam.make_current()
+	player.active = true
+	hud.visible = true
+	if _music != null and music_on:
+		_music.play()
+	goal_changed.emit()
+	hud.toast("Demo geschafft! Du kannst frei weiterbauen.", 6.0)
+
+
+func _cutscene_demo() -> void:
+	player.yaw = 2.4
+	player.pitch = -0.1
+	await get_tree().create_timer(1.5).timeout
+	var cell := Vector3i(-4, world.top_y(-4, -6) + 1, -6)
+	start_launch(cell)
+
+
 # ---------- Speichern ----------
 
 func save() -> void:
@@ -455,7 +560,7 @@ func save() -> void:
 	for k in delivered:
 		sdel[str(k)] = delivered[k]
 	var data := {
-		"v": 1, "seed": seed,
+		"v": 2, "seed": seed, "launched": launched,
 		"player": [player.position.x, player.position.y, player.position.z, player.yaw, player.pitch],
 		"inv": sinv, "hotbar": hotbar, "sel": sel, "tier": tier, "delivered": sdel,
 		"edits": world.edits_to_json(), "machines": factory.to_json(),
@@ -469,7 +574,7 @@ func _read_save() -> Dictionary:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return {}
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if parsed is Dictionary and parsed.get("v", 0) == 1:
+	if parsed is Dictionary and parsed.get("v", 0) == 2:
 		return parsed
 	return {}
 
@@ -483,6 +588,7 @@ func _apply_save(d: Dictionary) -> void:
 		hotbar[i] = int(d["hotbar"][i])
 	sel = int(d["sel"])
 	tier = int(d["tier"])
+	launched = bool(d.get("launched", false))
 	delivered = {}
 	for k in d["delivered"]:
 		delivered[int(k)] = int(d["delivered"][k])
@@ -597,4 +703,69 @@ func _touchtest() -> void:
 	_touch(0, hud.r_menu.get_center(), false)
 	await get_tree().create_timer(0.2).timeout
 	print("TOUCH menu open=", hud.modal.visible)
+	get_tree().quit()
+
+
+func _find_button(n: Node, prefix: String) -> Button:
+	for c in n.get_children():
+		if c is Button and c.text.begins_with(prefix):
+			return c
+		var r := _find_button(c, prefix)
+		if r != null:
+			return r
+	return null
+
+
+func _tap(pos: Vector2) -> void:
+	_touch(0, pos, true)
+	await get_tree().create_timer(0.08).timeout
+	_touch(0, pos, false)
+	await get_tree().create_timer(0.5).timeout
+
+
+## Meilensteine über echte Touch-Eingaben: Menü → Ziele → Abliefern, danach Zentrale antippen → Abliefern.
+func _goaltest() -> void:
+	await get_tree().create_timer(0.5).timeout
+	add_item(Defs.IRON_INGOT, 12)
+	await _tap(hud.r_menu.get_center())
+	var tab := _find_button(hud.modal_tabs, "Ziele")
+	await _tap(tab.get_global_rect().get_center())
+	#print("GOAL dbg modal=", hud.modal.visible, " tab=", hud.cur_tab, " tabrect=", tab.get_global_rect(), " pending=", hud._rebuild_pending, " mouse=", Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), " kids=", hud.modal_body.get_child_count())
+	var b := _find_button(hud.modal_body, "Abliefern")
+	print("GOAL button=", b.text if b != null else "MISSING", " disabled=", b.disabled if b != null else true)
+	await _tap(b.get_global_rect().get_center())
+	print("GOAL after menu deliver: tier=", tier, " ingots=", count(Defs.IRON_INGOT))
+	hud.close_modal()
+	# Ziel 2 über die Zentrale
+	var y := world.top_y(2, -3) + 1
+	world.set_block(Vector3i(2, y, -3), Defs.HUB, 0)
+	var hub := factory.add_machine(Defs.HUB, Vector3i(2, y, -3), 0)
+	add_item(Defs.IRON_PLATE, 20)
+	add_item(Defs.WIRE, 25)
+	hud.open_machine(hub)
+	await get_tree().create_timer(0.6).timeout
+	b = _find_button(hud.modal_body, "Abliefern")
+	await _tap(b.get_global_rect().get_center())
+	print("GOAL after hub deliver: tier=", tier, " wire=", count(Defs.WIRE), " plate=", count(Defs.IRON_PLATE))
+	# Zentrale nimmt per Band auch Fremdteile an (landen im Inventar)
+	print("GOAL hub accepts foreign item=", factory.accept(hub, Defs.COAL, Vector3.ZERO), " coal=", count(Defs.COAL))
+	hud.close_modal()
+	# Endziel: Rakete herstellen
+	tier = Defs.MILESTONES.size()
+	add_item(Defs.ROCKET_PART, Defs.ROCKET_NEED)
+	goal_changed.emit()
+	var ci := 0
+	for i in Defs.CRAFTS.size():
+		if Defs.CRAFTS[i]["out"] == Defs.ROCKET:
+			ci = i
+	print("GOAL can craft rocket=", can_craft(ci), " goal='", hud.goal_label.text.replace("\n", " | "), "'")
+	craft(ci)
+	print("GOAL rocket=", count(Defs.ROCKET), " hotbar=", hotbar, " goal='", hud.goal_label.text.replace("\n", " | "), "'")
+	# Rakete per Tipp aufstellen
+	select_slot(hotbar.find(Defs.ROCKET))
+	player.yaw = 0.0
+	player.pitch = -0.5
+	await get_tree().create_timer(0.3).timeout
+	await _tap(get_viewport().get_visible_rect().size * Vector2(0.6, 0.5))
+	print("GOAL cutscene started=", cutscene != null, " hud hidden=", not hud.visible, " rocket left=", count(Defs.ROCKET), " music playing=", _music.playing if _music != null else false)
 	get_tree().quit()

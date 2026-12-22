@@ -4,3 +4,4 @@ tools/
 *.apk
 *.aab
 *.keystore
+docs/*.avi

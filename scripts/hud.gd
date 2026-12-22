@@ -215,14 +215,19 @@ func modal_open() -> bool:
 
 func _process(delta: float) -> void:
 	overlay.queue_redraw()
-	if modal.visible and cur_machine != null:
-		_refresh_t += delta / maxf(Engine.time_scale, 0.01)
-		if _refresh_t > 0.4 and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-			_refresh_t = 0.0
-			if game.factory.machines.get(cur_machine.pos) != cur_machine:
-				close_modal()
-			else:
-				_rebuild()
+	if not modal.visible:
+		return
+	# Neu aufbauen nur, wenn gerade kein Finger auf dem Bildschirm liegt – sonst gingen Tipps verloren.
+	_refresh_t += delta / maxf(Engine.time_scale, 0.01)
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	if cur_machine != null:
+		if game.factory.machines.get(cur_machine.pos) != cur_machine:
+			close_modal()
+		elif _refresh_t > 0.4 or _rebuild_pending:
+			_rebuild()
+	elif _rebuild_pending and _refresh_t > 0.15:
+		_rebuild()
 
 
 func _on_changed() -> void:
@@ -233,19 +238,27 @@ func _on_changed() -> void:
 		icon.texture = Atlas.icon(id) if id != 0 else null
 		cnt.text = str(game.count(id)) if id != 0 else ""
 		slots[i].add_theme_stylebox_override("panel", sb_slot_sel if i == game.sel else sb_slot)
-	if modal.visible and cur_machine == null and not _rebuild_pending:
-		_rebuild_pending = true
-		_rebuild.call_deferred()
+	_rebuild_pending = true
+	_update_goal()
 
 
 func _update_goal() -> void:
-	if game.tier >= Defs.MILESTONES.size():
-		goal_label.text = "Alle Meilensteine geschafft!\nBaue frei weiter."
+	_rebuild_pending = true
+	if game.launched:
+		goal_label.text = "Demo geschafft!\nBaue frei weiter."
+	elif game.tier >= Defs.MILESTONES.size():
+		if game.count(Defs.ROCKET) > 0:
+			goal_label.text = "Endziel: Rakete\nWähle die Rakete in der Leiste\nund stelle sie im Freien auf."
+		else:
+			goal_label.text = "Endziel: Rakete bauen\nRaketenmodul  %d / %d\nDann im Menü unter „Herstellen“." % [
+				game.count(Defs.ROCKET_PART), Defs.ROCKET_NEED]
 	else:
 		var ms: Dictionary = Defs.MILESTONES[game.tier]
 		var t := "Ziel %d: %s" % [game.tier + 1, ms["name"]]
 		for k in ms["need"]:
 			t += "\n%s  %d / %d" % [Defs.item_name(k), game.delivered.get(k, 0), ms["need"][k]]
+		if game.deliverable() > 0:
+			t += "\nTeile im Inventar: Menü → Ziele"
 		goal_label.text = t
 	goal_panel.reset_size()
 
@@ -391,6 +404,7 @@ func _set_tab(i: int) -> void:
 
 func _rebuild() -> void:
 	_rebuild_pending = false
+	_refresh_t = 0.0
 	if not modal.visible:
 		return
 	var scroll := modal_scroll.scroll_vertical
@@ -517,8 +531,16 @@ func _build_goals() -> void:
 		for k in ms["need"]:
 			var have: int = ms["need"][k] if i < game.tier else (game.delivered.get(k, 0) if i == game.tier else 0)
 			_row(k, "%s  %d / %d" % [Defs.item_name(k), have, ms["need"][k]])
-		_label("Belohnung: " + ms["reward"], 17, Color(1, 1, 1, 0.6))
-	_label("Liefere Teile per Förderband in die Zentrale oder tippe die Zentrale an, um aus dem Inventar abzuliefern.", 17, Color(1, 1, 1, 0.6))
+		if i == game.tier:
+			var n: int = game.deliverable()
+			_row(0, "Belohnung: " + ms["reward"], "Abliefern (%d)" % n if n > 0 else "Abliefern", game.deliver_from_inventory, n > 0)
+		else:
+			_label("Belohnung: " + ms["reward"], 17, Color(1, 1, 1, 0.6))
+	var fin: bool = game.tier >= Defs.MILESTONES.size()
+	_label("Endziel: Rakete  (%s)" % ("erledigt" if game.launched else ("aktiv" if fin else "offen")), 22, ACCENT if fin and not game.launched else Color.WHITE)
+	_row(Defs.ROCKET_PART, "%s  %d / %d" % [Defs.item_name(Defs.ROCKET_PART), mini(game.count(Defs.ROCKET_PART), Defs.ROCKET_NEED) if fin else 0, Defs.ROCKET_NEED])
+	_label("Stelle Raketenmodule in der Montageanlage her (Motor + Stahl), baue daraus unter „Herstellen“ die Rakete und stelle sie auf.", 17, Color(1, 1, 1, 0.6))
+	_label("So lieferst du ab: Teile aus den Maschinen nehmen und hier auf „Abliefern“ tippen – oder ein Förderband in die Zentrale führen. Die Zentrale legt alles, was gerade nicht gebraucht wird, in dein Inventar.", 17, Color(1, 1, 1, 0.6))
 
 
 func _build_world() -> void:
@@ -586,13 +608,13 @@ func _build_machine(m: Machine) -> void:
 			_row(0, "", "Alles nehmen", f.take_all.bind(m), not m.store.is_empty())
 		Defs.HUB:
 			if game.tier >= Defs.MILESTONES.size():
-				_label("Alle Meilensteine geschafft – deine Fabrik ist vollendet!")
+				_label("Alle Meilensteine geschafft. Was jetzt per Förderband hier ankommt, landet in deinem Inventar – ideal, um Raketenmodule zu sammeln (%d / %d)." % [game.count(Defs.ROCKET_PART), Defs.ROCKET_NEED])
 			else:
 				var ms: Dictionary = Defs.MILESTONES[game.tier]
 				_label("Ziel %d: %s" % [game.tier + 1, ms["name"]], 22)
 				for k in ms["need"]:
 					_row(k, "%s  %d / %d   (im Inventar: %d)" % [Defs.item_name(k), game.delivered.get(k, 0), ms["need"][k], game.count(k)])
-				_row(0, "Belohnung: " + ms["reward"], "Abliefern", game.deliver_from_inventory)
+				_row(0, "Belohnung: " + ms["reward"], "Abliefern", game.deliver_from_inventory, game.deliverable() > 0)
 		Defs.SPLITTER:
 			_label("Verteilt ankommende Items abwechselnd nach vorne, links und rechts.")
 	_label("Halte das Gebäude gedrückt, um es abzubauen. Der Pfeil auf der Oberseite zeigt die Ausgaberichtung.", 16, Color(1, 1, 1, 0.5))

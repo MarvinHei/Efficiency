@@ -216,6 +216,25 @@ static func build(nb: Array, meta: Dictionary, ox: int, oz: int) -> Array:
 						var cx := 0.2 + 0.6 * ((hk >> 10) & 15) / 15.0
 						var cz := 0.2 + 0.6 * ((hk >> 14) & 15) / 15.0
 						_cuboid(vo, co, uo, io, p + Vector3(cx - hw, 1.0, cz - hw), Vector3(hw * 2.0, hh, hw * 2.0), oc)
+				# Kleinteile auf dem Boden: Steinchen, Eissplitter, leuchtende Moostriebe
+				elif is_tint and id != Defs.BEDROCK and y < 63 and c[((y + 1) << 8) | b] == 0:
+					var chance := 3 if id == Defs.MOSS else 9
+					if (hv >> 18) % chance == 0:
+						var dc := Color(own.r * 0.72, own.g * 0.72, own.b * 0.72)
+						if id == Defs.MOSS:
+							dc = Color(0.45, 1.0, 0.8)
+						elif id == Defs.ICE:
+							dc = Color(0.88, 0.97, 1.0)
+						for k in 1 + ((hv >> 22) & 1):
+							var hk := ((hv ^ (k * 40503 + 77)) * 1274126177) & 0x7fffffff
+							var hw := 0.05 + 0.03 * ((hk >> 6) & 3)
+							var hh := 0.06 + 0.04 * ((hk >> 8) & 3)
+							if id == Defs.MOSS or id == Defs.ICE:
+								hw = 0.04
+								hh = 0.14 + 0.09 * ((hk >> 8) & 3)
+							var cx := 0.15 + 0.7 * ((hk >> 10) & 15) / 15.0
+							var cz := 0.15 + 0.7 * ((hk >> 14) & 15) / 15.0
+							_cuboid(vo, co, uo, io, p + Vector3(cx - hw, 1.0, cz - hw), Vector3(hw * 2.0, hh, hw * 2.0), dc)
 	return [_pack(vo, co, uo, io), _pack(vc, cc, uc, ic)]
 
 
