@@ -660,7 +660,7 @@ func _build_machine(m: Machine) -> void:
 				_label("Wähle ein Rezept – oder schicke einfach Material per Förderband hinein.")
 		Defs.CHEST:
 			if m.store.is_empty():
-				_label("Der Container ist leer. Führe ein Förderband hinein, um Items zu sammeln.")
+				_label("Der Container ist leer. Führe ein Förderband hinein, um Teile zu sammeln. Liegt ein Band am Ausgang, gibt er sie dort wieder ab.")
 			for k in m.store:
 				_row(k, "%s  ×%d" % [Defs.item_name(k), m.store[k]])
 			_row(0, "", "Alles nehmen", f.take_all.bind(m), not m.store.is_empty())

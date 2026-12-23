@@ -183,9 +183,9 @@ const STARTER_KIT := {MINER: 2, SMELTER: 1, BELT: 40, CHEST: 1}
 
 # [oben, seite, unten, front] je Block-ID
 static var tiles: Array = _mk_tiles()
-static var opaque: PackedByteArray = _mk_flags([AIR, GLASS, BELT, PART, MINER, SMELTER, CONSTRUCTOR, ASSEMBLER, HUB])
+static var opaque: PackedByteArray = _mk_flags([AIR, GLASS, BELT, PART, MINER, SMELTER, CONSTRUCTOR, ASSEMBLER, CHEST, HUB])
 # Gebäude mit 3x3x3 Zellen (Anker = unten in der Mitte)
-static var big: PackedByteArray = _mk_set([MINER, SMELTER, CONSTRUCTOR, ASSEMBLER, HUB])
+static var big: PackedByteArray = _mk_set([MINER, SMELTER, CONSTRUCTOR, ASSEMBLER, CHEST, HUB])
 static var solid: PackedByteArray = _mk_flags([AIR, BELT])
 # Blöcke, deren Farbe über die Eckpunkte in die Nachbarn übergeht
 static var tinted: PackedByteArray = _mk_set([GRASS, DIRT, STONE, SAND, BEDROCK, RUST, ICE, OBSIDIAN, MOSS])

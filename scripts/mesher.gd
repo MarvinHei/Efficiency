@@ -336,6 +336,10 @@ static func _building(tv: PackedVector3Array, tc: PackedColorArray, tu: PackedVe
 			_cuboid(tv, tc, tu, ti, o + Vector3(0.5, 0.38, 0.5), Vector3(0.7, 0.5, 0.7), dark)
 			_cuboid(tv, tc, tu, ti, o + Vector3(1.8, 0.38, 1.8), Vector3(0.7, 0.5, 0.7), dark)
 			_cuboid(tv, tc, tu, ti, o + Vector3(1.45, 0.38, 1.45), Vector3(0.1, 0.62, 0.1), Color(0.95, 0.96, 1.0))
+		Defs.CHEST:
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.0, 0, 0.0), Vector3(3.0, 0.55, 3.0), c.darkened(0.12))
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.2, 0.55, 0.2), Vector3(2.6, 0.2, 2.6), c.lightened(0.15))
+			_cuboid(tv, tc, tu, ti, o + Vector3(1.1, 0.75, 1.3), Vector3(0.8, 0.14, 0.4), Color(0.25, 0.8, 0.95))
 		Defs.HUB:
 			_cuboid(tv, tc, tu, ti, o + Vector3(0.3, 0, 0.3), Vector3(2.4, 0.32, 2.4), Color(0.9, 0.92, 0.96))
 			_cuboid(tv, tc, tu, ti, o + Vector3(0.9, 0.32, 0.9), Vector3(1.2, 0.42, 1.2), c)

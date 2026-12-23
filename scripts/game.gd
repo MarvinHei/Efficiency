@@ -727,7 +727,7 @@ func save() -> void:
 	for k in delivered:
 		sdel[str(k)] = delivered[k]
 	var data := {
-		"v": 3, "seed": seed, "launched": launched,
+		"v": 4, "seed": seed, "launched": launched,
 		"player": [player.position.x, player.position.y, player.position.z, player.yaw, player.pitch],
 		"inv": sinv, "hotbar": hotbar, "sel": sel, "tier": tier, "delivered": sdel,
 		"edits": world.edits_to_json(), "machines": factory.to_json(),
@@ -741,7 +741,7 @@ func _read_save() -> Dictionary:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return {}
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
-	if parsed is Dictionary and parsed.get("v", 0) == 3:
+	if parsed is Dictionary and parsed.get("v", 0) == 4:
 		return parsed
 	return {}
 
@@ -780,13 +780,12 @@ func _selftest_build() -> void:
 	var sp := _test_belt(Vector3i(2, y, 6), 3)
 	factory.set_belt_mode(sp, Defs.BELT_SPLIT)
 	_test_belt(Vector3i(1, y, 6), 3)
-	world.set_block(Vector3i(0, y, 6), Defs.CHEST, 3)
-	factory.add_machine(Defs.CHEST, Vector3i(0, y, 6), 3)
+	spawn_building(Defs.CHEST, Vector3i(-1, y, 6), 3)
 	# Abzweig nach Norden mit einer Kurve nach Westen in eine zweite Zentrale
 	_test_belt(Vector3i(2, y, 5), 0)
 	_test_belt(Vector3i(2, y, 4), 3)
 	_test_belt(Vector3i(1, y, 4), 3)
-	spawn_building(Defs.HUB, Vector3i(-1, y, 4), 0)
+	spawn_building(Defs.HUB, Vector3i(-1, y, 3), 0)
 	world.set_block(Vector3i(7, y, 9), Defs.GLASS, 0)
 	world.set_block(Vector3i(7, y + 1, 9), Defs.PLANKS, 0)
 	player.active = false
@@ -816,7 +815,7 @@ func _test_belt(p: Vector3i, d: int) -> Machine:
 func _selftest_finish() -> void:
 	_test_t = -1e9
 	var y := _test_y
-	var chest: Machine = factory.machines.get(Vector3i(0, y, 6))
+	var chest: Machine = factory.machines.get(Vector3i(-1, y, 6))
 	var miner: Machine = factory.machines.get(Vector3i(10, y, 6))
 	var shapes := []
 	for q in [Vector3i(7, y, 6), Vector3i(2, y, 6), Vector3i(2, y, 4), Vector3i(1, y, 4)]:

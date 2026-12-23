@@ -424,7 +424,7 @@ func _show_ghost(cell: Vector3i, ok: bool) -> void:
 	_ghost_mat.albedo_color = Color(0.35, 1.0, 0.55, 0.28) if ok else Color(1.0, 0.3, 0.25, 0.3)
 	_ghost.global_position = center
 	_ghost.visible = true
-	_nose.visible = place_item >= 20 and place_item != Defs.ROCKET and place_item != Defs.CHEST
+	_nose.visible = place_item >= 20 and place_item != Defs.ROCKET
 	if _nose.visible:
 		var d: Vector3 = Vector3(Defs.DIRV[build_dir()])
 		_nose.position = d * (size.x * 0.5 + 0.2) + Vector3(0, -size.y * 0.5 + 0.2, 0)
