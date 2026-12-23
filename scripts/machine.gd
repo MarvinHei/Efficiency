@@ -17,6 +17,9 @@ var item := 0
 var item_p := 0.0
 var item_from := Vector3.ZERO
 var rr := 0
+var out_d := 0  # Split: zuletzt bediente Richtung (nur für die Anzeige)
+var mode := 0  # Förderband: 0 normal, 1 Split, 2 Merge
+var shape := 0  # Förderband: 0 gerade, 1 Zulauf von links, 2 von rechts
 var ore := 0  # Bohrer: gefördertes Item
 var store := {}  # Kiste
 
@@ -34,6 +37,10 @@ func to_dict() -> Dictionary:
 		d["it"] = item
 	if ore != 0:
 		d["ore"] = ore
+	if mode != 0:
+		d["mo"] = mode
+	if shape != 0:
+		d["sh"] = shape
 	if not store.is_empty():
 		d["st"] = _sd(store)
 	return d
@@ -52,6 +59,8 @@ static func from_dict(d: Dictionary) -> Machine:
 	m.item_p = 1.0
 	m.item_from = Vector3(m.pos) + Vector3(0.5, 0.4, 0.5)
 	m.ore = int(d.get("ore", 0))
+	m.mode = int(d.get("mo", 0))
+	m.shape = int(d.get("sh", 0))
 	m.store = _ld(d.get("st", {}))
 	return m
 

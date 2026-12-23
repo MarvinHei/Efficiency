@@ -179,6 +179,14 @@ func get_blockv(p: Vector3i) -> int:
 	return get_block(p.x, p.y, p.z)
 
 
+## Zusatzdaten eines Fabrikblocks (Richtung, bei Bändern auch Form und Modus).
+func get_meta_bits(p: Vector3i) -> int:
+	var c: Chunk = chunks.get(Vector2i(p.x >> 4, p.z >> 4))
+	if c == null:
+		return 0
+	return c.meta.get((p.y << 8) | ((p.z & 15) << 4) | (p.x & 15), 0)
+
+
 func top_y(x: int, z: int) -> int:
 	for y in range(Defs.CH - 1, -1, -1):
 		if Defs.solid[get_block(x, y, z)] == 1:
@@ -217,7 +225,7 @@ func set_block(p: Vector3i, id: int, dir: int = 0) -> bool:
 
 
 ## Voxel-Raycast (DDA). Ergebnis: {} oder {"pos": Vector3i, "normal": Vector3i}
-func raycast(origin: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
+func raycast(origin: Vector3, dir: Vector3, max_dist: float, skip_belts: bool = false) -> Dictionary:
 	var p := Vector3i(floori(origin.x), floori(origin.y), floori(origin.z))
 	var step := Vector3i(1 if dir.x > 0 else -1, 1 if dir.y > 0 else -1, 1 if dir.z > 0 else -1)
 	var t_max := Vector3.ZERO
@@ -233,7 +241,8 @@ func raycast(origin: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
 	var normal := Vector3i.ZERO
 	var t := 0.0
 	while t <= max_dist:
-		if get_block(p.x, p.y, p.z) != 0:
+		var id := get_block(p.x, p.y, p.z)
+		if id != 0 and not (skip_belts and id == Defs.BELT):
 			return {"pos": p, "normal": normal}
 		var a := 0
 		if t_max.y < t_max.x and t_max.y <= t_max.z:

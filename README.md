@@ -7,7 +7,8 @@ Weltraum-Sandbox mit Fabrikbau für Mobilgeräte: Auf einem fremden Mond baust d
 ## Spielprinzip
 
 - Frei begehbare, prozedural erzeugte Mondlandschaft: Staubebenen mit Leuchtmoos, Quarzdünen, Rost-Tafelberge, Eisfelder und Vulkanland mit Magmaseen, dazu Gebirge, Schluchten, Krater und Kristallformationen. Blöcke abbauen und setzen.
-- Bohrer auf eine der kleinen Erzquellen setzen, per Förderband mit Schmelzofen, Konstruktor und Montageanlage verbinden.
+- Fabrikgebäude sind 3×3×3 Blöcke groß; die Zentrale steht beim Start schon. Bohrer auf eine der kleinen, festen Erzquellen setzen und per Förderband mit Schmelzofen, Konstruktor und Montageanlage verbinden.
+- Förderbänder bilden von selbst Kurven; per Tipp lässt sich ein Band auf „Split“ oder „Merge“ stellen.
 - Teile abliefern (Menü → Ziele oder per Förderband in die Zentrale), um Meilensteine abzuschließen und neue Gebäude freizuschalten.
 - Endziel: 20 Raketenmodule herstellen, daraus die Rakete bauen und aufstellen – dann folgt die Abflug-Sequenz mit Abspann.
 - Der Spielstand wird automatisch gespeichert.
@@ -18,7 +19,9 @@ Weltraum-Sandbox mit Fabrikbau für Mobilgeräte: Auf einem fremden Mond baust d
 | --- | --- | --- |
 | Laufen | links ziehen | W A S D |
 | Umsehen | rechts ziehen | Maus ziehen |
-| Bauen / Maschine öffnen | tippen | klicken |
+| Bauen | Bauteil aus der Leiste auf die Fläche wischen | aus der Leiste ziehen |
+| Bandstrecke legen | Band wischen, kurz stillhalten, weiterwischen | ebenso |
+| Maschine / Förderband öffnen | tippen | klicken |
 | Abbauen | halten | Maustaste halten |
 | Springen | Button unten rechts | Leertaste |
 | Ausgaberichtung drehen | Pfeil-Button | R |

@@ -10,7 +10,8 @@ const MAX_VIS := 1500
 const ITEM_Y := 0.4
 
 var game
-var machines := {}  # Vector3i -> Machine
+var machines := {}  # Vector3i (Anker) -> Machine
+var parts := {}  # Vector3i (weitere Zellen großer Gebäude) -> Anker
 var mm: MultiMesh
 var _t := 0.0
 
@@ -40,8 +41,25 @@ func add_machine(type: int, pos: Vector3i, dir: int) -> Machine:
 	m.pos = pos
 	m.dir = dir
 	machines[pos] = m
+	_register(m)
 	if type == Defs.MINER:
 		refresh_miner(m)
+	refresh_belts(pos)
+	return m
+
+
+func _register(m: Machine) -> void:
+	if Defs.big[m.type] == 1:
+		for c in Defs.cells(m.type, m.pos):
+			if c != m.pos:
+				parts[c] = m.pos
+
+
+## Maschine an dieser Zelle (auch wenn es nur ein Gebäudeteil ist).
+func at(cell: Vector3i) -> Machine:
+	var m: Machine = machines.get(cell)
+	if m == null and parts.has(cell):
+		m = machines.get(parts[cell])
 	return m
 
 
@@ -51,6 +69,10 @@ func remove_machine(pos: Vector3i) -> Dictionary:
 	if m == null:
 		return {}
 	machines.erase(pos)
+	if Defs.big[m.type] == 1:
+		for c in Defs.cells(m.type, pos):
+			parts.erase(c)
+	refresh_belts(pos)
 	return contents(m, true)
 
 
@@ -72,15 +94,89 @@ func contents(m: Machine, clear: bool) -> Dictionary:
 	return c
 
 
+## Ein Bohrer fördert, was unter seiner Grundfläche als Quelle liegt.
 func refresh_miner(m: Machine) -> void:
-	var below: int = game.world.get_block(m.pos.x, m.pos.y - 1, m.pos.z)
-	m.ore = Defs.MINEABLE.get(below, 0)
+	m.ore = 0
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var below: int = game.world.get_block(m.pos.x + dx, m.pos.y - 1, m.pos.z + dz)
+			if Defs.MINEABLE.has(below):
+				m.ore = Defs.MINEABLE[below]
+				if dx == 0 and dz == 0:
+					return
 
 
-func on_block_changed(p: Vector3i) -> void:
-	var m: Machine = machines.get(p + Vector3i(0, 1, 0))
-	if m != null and m.type == Defs.MINER:
-		refresh_miner(m)
+func on_block_changed(_p: Vector3i) -> void:
+	pass
+
+
+# ---------- Förderbänder: Nachbarn, Kurven, Split/Merge ----------
+
+## Zelle, in die diese Maschine in Richtung d ausgibt.
+func out_cell(m: Machine, d: int) -> Vector3i:
+	return m.pos + Defs.DIRV[d] * (2 if Defs.big[m.type] == 1 else 1)
+
+
+## Liefert die Maschine `src` in die Spalte von `cell` (eine Stufe hoch/runter zählt mit)?
+func _feeds(src: Machine, cell: Vector3i) -> bool:
+	if src.type == Defs.HUB:
+		return false
+	var dirs: Array = [src.dir]
+	if src.type == Defs.BELT and src.mode == Defs.BELT_SPLIT:
+		dirs = [src.dir, (src.dir + 1) & 3, (src.dir + 3) & 3]
+	for d: int in dirs:
+		var o := out_cell(src, d)
+		if o.x == cell.x and o.z == cell.z and absi(o.y - cell.y) <= 1:
+			return true
+	return false
+
+
+func _feeder(b: Machine, side: int) -> Machine:
+	var c: Vector3i = b.pos + Defs.DIRV[side]
+	for dy in [0, 1, -1]:
+		var m := at(c + Vector3i(0, dy, 0))
+		if m != null and m != b and _feeds(m, b.pos):
+			return m
+	return null
+
+
+## Form eines Bands aus seinen Zuläufen bestimmen und, falls geändert, neu zeichnen lassen.
+func _reshape(b: Machine) -> void:
+	var back := _feeder(b, (b.dir + 2) & 3) != null
+	var left := _feeder(b, (b.dir + 3) & 3) != null
+	var right := _feeder(b, (b.dir + 1) & 3) != null
+	var sh := 0
+	if not back and left != right:
+		sh = 1 if left else 2
+	b.shape = sh
+	var bits := b.dir | (sh << 2) | (b.mode << 4)
+	if game.world.get_meta_bits(b.pos) != bits:
+		game.world.set_block(b.pos, Defs.BELT, bits)
+
+
+## Bänder an und um diese Zelle an ihre Nachbarn anpassen.
+func refresh_belts(pos: Vector3i) -> void:
+	for dz in range(-3, 4):
+		for dx in range(-3, 4):
+			if absi(dx) + absi(dz) > 3:
+				continue
+			for dy in range(-1, 2):
+				var m: Machine = machines.get(pos + Vector3i(dx, dy, dz))
+				if m != null and m.type == Defs.BELT:
+					_reshape(m)
+
+
+func set_belt_mode(m: Machine, mode: int) -> void:
+	m.mode = mode
+	m.rr = 0
+	refresh_belts(m.pos)
+	_reshape(m)
+
+
+func turn_belt(m: Machine) -> void:
+	m.dir = (m.dir + 1) & 3
+	refresh_belts(m.pos)
+	_reshape(m)
 
 
 func recipes_for(type: int) -> Array[int]:
@@ -100,6 +196,15 @@ func _process(delta: float) -> void:
 				if m.item != 0:
 					if m.item_p < 1.0:
 						m.item_p = minf(1.0, m.item_p + dt * BELT_SPEED)
+					elif m.mode == Defs.BELT_SPLIT:
+						for k in 3:
+							var slot := (m.rr + k) % 3
+							var sd: int = (m.dir + [0, 1, 3][slot]) & 3
+							if _push(m, sd, m.item):
+								m.item = 0
+								m.rr = (slot + 1) % 3
+								m.out_d = sd
+								break
 					elif _push(m, m.dir, m.item):
 						m.item = 0
 			Defs.SPLITTER:
@@ -169,16 +274,22 @@ func _try_output(m: Machine, dt: float) -> void:
 			m.cd = 0.4
 
 
-## Übergibt ein Item an den Block vor der Maschine (auch eine Stufe höher oder tiefer).
+## Übergibt ein Item an die Zelle vor der Maschine (auch eine Stufe höher oder tiefer).
 func _push(m: Machine, d: int, item: int) -> bool:
-	var front: Vector3i = m.pos + Defs.DIRV[d]
+	var front := out_cell(m, d)
 	for dy in [0, 1, -1]:
-		var t: Machine = machines.get(front + Vector3i(0, dy, 0))
-		if t == null:
+		var t := at(front + Vector3i(0, dy, 0))
+		if t == null or t == m:
 			continue
-		if (t.type == Defs.BELT or t.type == Defs.SPLITTER) and t.dir == ((d + 2) & 3):
-			continue
-		if accept(t, item, Vector3(m.pos) + Vector3(0.5, ITEM_Y, 0.5)):
+		if t.type == Defs.BELT or t.type == Defs.SPLITTER:
+			if t.dir == ((d + 2) & 3):
+				continue  # frontal gegeneinander
+			# Band auf Band: nur über den Zulauf des Zielbands – außer es steht auf „Merge“
+			if m.type == Defs.BELT and t.mode != Defs.BELT_MERGE:
+				var want: int = [(t.dir + 2) & 3, (t.dir + 3) & 3, (t.dir + 1) & 3][t.shape]
+				if d != ((want + 2) & 3):
+					continue
+		if accept(t, item, Vector3(front - Defs.DIRV[d]) + Vector3(0.5, ITEM_Y, 0.5)):
 			return true
 	return false
 
@@ -269,7 +380,7 @@ func _render() -> void:
 			if m.item_p < 0.5:
 				p = edge.lerp(c, m.item_p * 2.0)
 			else:
-				p = c.lerp(c + Vector3(Defs.DIRV[m.dir]) * 0.5, (m.item_p - 0.5) * 2.0)
+				p = c.lerp(c + Vector3(Defs.DIRV[m.out_d if m.mode == Defs.BELT_SPLIT else m.dir]) * 0.5, (m.item_p - 0.5) * 2.0)
 			mm.set_instance_transform(n, Transform3D(Basis.IDENTITY, p))
 			mm.set_instance_color(n, Defs.COLORS[m.item])
 			n += 1
@@ -283,9 +394,9 @@ func _render() -> void:
 			if show == 0:
 				continue
 			var ang := _t * 2.5 if m.working else 0.6
-			var bob := sin(_t * 3.0 + m.pos.x) * 0.04 if m.working else 0.0
-			var b := Basis(Vector3.UP, ang).scaled(Vector3.ONE * 0.9)
-			mm.set_instance_transform(n, Transform3D(b, Vector3(m.pos) + Vector3(0.5, 1.3 + bob, 0.5)))
+			var bob := sin(_t * 3.0 + m.pos.x) * 0.08 if m.working else 0.0
+			var b := Basis(Vector3.UP, ang).scaled(Vector3.ONE * 1.7)
+			mm.set_instance_transform(n, Transform3D(b, Vector3(m.pos) + Vector3(0.5, 3.6 + bob, 0.5)))
 			mm.set_instance_color(n, Defs.COLORS[show])
 			n += 1
 	mm.visible_instance_count = n
@@ -300,6 +411,8 @@ func to_json() -> Array:
 
 func from_json(a: Array) -> void:
 	machines.clear()
+	parts.clear()
 	for d in a:
 		var m := Machine.from_dict(d)
 		machines[m.pos] = m
+		_register(m)

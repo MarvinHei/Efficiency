@@ -103,11 +103,18 @@ static func build(nb: Array, meta: Dictionary, ox: int, oz: int) -> Array:
 				var id := c[i]
 				if id == 0:
 					continue
+				if id == Defs.PART:
+					continue
 				var dir := 0
+				var mbits := 0
 				if id >= 20:
-					dir = meta.get(i, 0)
+					mbits = meta.get(i, 0)
+					dir = mbits & 3
 				if id == Defs.BELT:
-					_belt(vo, co, uo, io, x, y, z, dir)
+					_belt(vo, co, uo, io, x, y, z, dir, (mbits >> 2) & 3, (mbits >> 4) & 3)
+					continue
+				if Defs.big[id] == 1:
+					_building(vo, co, uo, io, x, y, z, id, dir)
 					continue
 				var cut := id == Defs.GLASS
 				var tv := vc if cut else vo
@@ -259,12 +266,98 @@ static func _cuboid(tv: PackedVector3Array, tc: PackedColorArray, tu: PackedVect
 		ti.append(base + 3)
 
 
+## Eine Blockfläche mit Kachel (für Gebäude, ohne Ambient Occlusion).
+static func _quad(tv: PackedVector3Array, tc: PackedColorArray, tu: PackedVector2Array, ti: PackedInt32Array,
+		p: Vector3, f: int, tile: int, rot: int, br: float) -> void:
+	var fv: Array = FACE_V[f]
+	var u0 := float(tile & 15)
+	var v0 := float(tile >> 4)
+	var base := tv.size()
+	for v in 4:
+		var q: Vector3 = fv[v]
+		var uvb: Vector2 = UVB[(v - rot) & 3]
+		tv.append(p + q)
+		tc.append(Color(br, br, br))
+		tu.append(Vector2((u0 + 0.02 + uvb.x * 0.96) * 0.0625, (v0 + 0.02 + uvb.y * 0.96) * 0.0625))
+	ti.append(base)
+	ti.append(base + 1)
+	ti.append(base + 2)
+	ti.append(base)
+	ti.append(base + 2)
+	ti.append(base + 3)
+
+
+## 3x3x3-Gebäude: zwei getäfelte Geschosse, darauf je nach Typ ein eigener Aufbau.
+static func _building(tv: PackedVector3Array, tc: PackedColorArray, tu: PackedVector2Array, ti: PackedInt32Array,
+		x: int, y: int, z: int, id: int, dir: int) -> void:
+	var k := id - Defs.MINER
+	var plain := Defs.T_PLAIN + k
+	var mt := Defs.T_MACHINE + k * 3
+	for dy in 2:
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var p := Vector3(x + dx, y + dy, z + dz)
+				for f in [0, 1, 4, 5]:
+					var n: Vector3i = FACE_N[f]
+					if (n.x != 0 and dx != n.x) or (n.z != 0 and dz != n.z):
+						continue
+					var mid := (dz == 0) if n.x != 0 else (dx == 0)
+					var tile := plain
+					if mid and dy == 0 and FACE_DIR[f] == dir:
+						tile = mt + 1
+					elif mid and dy == 1:
+						tile = mt
+					_quad(tv, tc, tu, ti, p, f, tile, 0, FACE_SHADE[f] * (0.9 if dy == 0 else 1.0))
+				if dy == 1:
+					var center := dx == 0 and dz == 0
+					_quad(tv, tc, tu, ti, p, 2, mt + 2 if center else plain, dir if center else 0, 0.86)
+	var o := Vector3(x - 1, y + 2, z - 1)
+	var c: Color = Defs.COLORS[id]
+	var dark := Color(0.2, 0.21, 0.26)
+	match id:
+		Defs.MINER:
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.3, 0, 0.3), Vector3(2.4, 0.22, 2.4), dark)
+			for cx in [0.35, 2.35]:
+				for cz in [0.35, 2.35]:
+					_cuboid(tv, tc, tu, ti, o + Vector3(cx, 0.22, cz), Vector3(0.3, 0.6, 0.3), dark.lightened(0.15))
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.3, 0.82, 0.3), Vector3(2.4, 0.16, 2.4), c.lightened(0.1))
+			_cuboid(tv, tc, tu, ti, o + Vector3(1.1, 0.22, 1.1), Vector3(0.8, 0.6, 0.8), Color(0.55, 0.57, 0.62))
+		Defs.SMELTER:
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.25, 0, 0.25), Vector3(2.5, 0.25, 2.5), dark)
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.55, 0.25, 0.55), Vector3(1.1, 0.75, 1.1), c.darkened(0.25))
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.75, 0.97, 0.75), Vector3(0.7, 0.03, 0.7), Color(1.0, 0.62, 0.15))
+			_cuboid(tv, tc, tu, ti, o + Vector3(1.9, 0.25, 1.75), Vector3(0.5, 0.45, 0.5), c.lightened(0.15))
+		Defs.CONSTRUCTOR:
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.35, 0, 0.35), Vector3(2.3, 0.5, 2.3), c.lightened(0.18))
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.95, 0.5, 0.95), Vector3(1.1, 0.4, 1.1), dark)
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.55, 0.5, 0.55), Vector3(0.25, 0.22, 0.25), Color(0.96, 0.65, 0.14))
+		Defs.ASSEMBLER:
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.3, 0, 0.3), Vector3(2.4, 0.38, 2.4), c.lightened(0.2))
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.5, 0.38, 0.5), Vector3(0.7, 0.5, 0.7), dark)
+			_cuboid(tv, tc, tu, ti, o + Vector3(1.8, 0.38, 1.8), Vector3(0.7, 0.5, 0.7), dark)
+			_cuboid(tv, tc, tu, ti, o + Vector3(1.45, 0.38, 1.45), Vector3(0.1, 0.62, 0.1), Color(0.95, 0.96, 1.0))
+		Defs.HUB:
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.3, 0, 0.3), Vector3(2.4, 0.32, 2.4), Color(0.9, 0.92, 0.96))
+			_cuboid(tv, tc, tu, ti, o + Vector3(0.9, 0.32, 0.9), Vector3(1.2, 0.42, 1.2), c)
+			_cuboid(tv, tc, tu, ti, o + Vector3(1.32, 0.74, 1.32), Vector3(0.36, 0.26, 0.36), Color(0.96, 0.65, 0.14))
+
+
+## shape: 0 gerade, 1 Zulauf von links, 2 von rechts; mode: 0 normal, 1 Split, 2 Merge
 static func _belt(tv: PackedVector3Array, tc: PackedColorArray, tu: PackedVector2Array, ti: PackedInt32Array,
-		x: int, y: int, z: int, dir: int) -> void:
+		x: int, y: int, z: int, dir: int, shape: int, mode: int) -> void:
 	var p := Vector3(x, y, z)
+	var top: int = Defs.T_BELT_TOP
+	if mode == Defs.BELT_SPLIT:
+		top = Defs.T_BELT_SPLIT
+	elif mode == Defs.BELT_MERGE:
+		top = Defs.T_BELT_MERGE
+	elif shape == 1:
+		top = Defs.T_BELT_L
+	elif shape == 2:
+		top = Defs.T_BELT_R
 	for f in [2, 0, 1, 4, 5]:
 		var fv: Array = FACE_V[f]
-		var tile: int = Defs.T_BELT_TOP if f == 2 else Defs.T_BELT_SIDE
+		var tile: int = top if f == 2 else Defs.T_BELT_SIDE
 		var rot: int = dir if f == 2 else 0
 		var sh: float = FACE_SHADE[f]
 		var u0 := float(tile & 15)

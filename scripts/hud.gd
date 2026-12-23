@@ -39,6 +39,11 @@ class Overlay extends Control:
 			draw_circle(p.joy_origin, Player.JOY_R, Color(1, 1, 1, 0.1))
 			draw_arc(p.joy_origin, Player.JOY_R, 0, TAU, 48, Color(1, 1, 1, 0.35), 3.0, true)
 			draw_circle(p.joy_origin + p.joy_vec * Player.JOY_R, 30, Color(1, 1, 1, 0.4))
+		# Gezogenes Bauteil unter dem Finger
+		if p.place_id >= 0 and p.place_active and not p.place_painting:
+			var ir := Rect2(p.place_pos + Vector2(-30, -78), Vector2(60, 60))
+			draw_circle(ir.get_center(), 40, Color(0.08, 0.1, 0.13, 0.55))
+			draw_texture_rect(Atlas.icon(p.place_item), ir, false)
 		# Abbau-Fortschritt
 		if p.look_state == 3 and p.mine_has:
 			draw_arc(p.look_pos, 46, 0, TAU, 40, Color(0, 0, 0, 0.35), 9.0, true)
@@ -263,6 +268,31 @@ func _update_goal() -> void:
 	goal_panel.reset_size()
 
 
+## Abgebautes fliegt als Symbol in die Leiste; das Feld federt kurz.
+func fly_item(id: int, from: Vector2) -> void:
+	var slot: int = game.hotbar.find(id)
+	var target: Vector2 = r_menu.get_center() if slot < 0 else slots[slot].position + slots[slot].size * 0.5
+	var t := TextureRect.new()
+	t.texture = Atlas.icon(id)
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.size = Vector2(54, 54)
+	t.pivot_offset = t.size * 0.5
+	t.position = from - t.size * 0.5
+	root.add_child(t)
+	var tw := create_tween()
+	tw.tween_property(t, "position", t.position + Vector2(0, -46), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(t, "position", target - t.size * 0.5, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(t, "scale", Vector2.ONE * 0.55, 0.3)
+	tw.tween_callback(t.queue_free)
+	if slot >= 0:
+		var sp: Panel = slots[slot]
+		sp.pivot_offset = sp.size * 0.5
+		tw.tween_property(sp, "scale", Vector2.ONE * 1.18, 0.07)
+		tw.tween_property(sp, "scale", Vector2.ONE, 0.12)
+
+
 func toast(text: String, secs: float = 3.0) -> void:
 	toast_label.text = text
 	toast_panel.visible = true
@@ -469,7 +499,7 @@ func _row(id: int, text: String, btn_text: String = "", cb: Callable = Callable(
 
 
 func _build_inventory() -> void:
-	_label("Tippe auf einen Block oder ein Gebäude, um es in das gewählte Feld der Leiste zu legen.", 17, Color(1, 1, 1, 0.6))
+	_label("Tippe auf einen Block oder ein Gebäude, um es in das gewählte Feld der Leiste zu legen. Von dort wischst du es zum Bauen auf die Fläche.", 17, Color(1, 1, 1, 0.6))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
@@ -546,7 +576,8 @@ func _build_goals() -> void:
 func _build_world() -> void:
 	_label("Welt-Seed: %d" % game.seed)
 	_label("Der Spielstand wird automatisch gespeichert.", 17, Color(1, 1, 1, 0.6))
-	_label("Steuerung: links ziehen = laufen, rechts ziehen = umsehen, tippen = bauen oder Maschine öffnen, halten = abbauen. Der Pfeil-Button dreht die Ausgaberichtung von Gebäuden.", 17, Color(1, 1, 1, 0.6))
+	_label("Steuerung: links ziehen = laufen, rechts ziehen = umsehen, halten = abbauen, tippen = Maschine oder Förderband öffnen.", 17, Color(1, 1, 1, 0.6))
+	_label("Bauen: Bauteil aus der Leiste auf die Fläche wischen und loslassen. Förderbänder: am Startpunkt kurz stillhalten, dann weiterwischen – so entsteht eine ganze Strecke samt Kurven. Der Pfeil-Button dreht die Ausgaberichtung.", 17, Color(1, 1, 1, 0.6))
 	if game.has_music():
 		_row(0, "Musik: Efficiency", "Musik aus" if game.music_on else "Musik an", func() -> void: game.set_music(not game.music_on))
 	if _confirm_new:
@@ -561,9 +592,36 @@ func _build_world() -> void:
 func _build_machine(m: Machine) -> void:
 	var f: Factory = game.factory
 	match m.type:
+		Defs.BELT:
+			_label("Betriebsart", 17, Color(1, 1, 1, 0.6))
+			var modes := [["Normal", "Befördert geradeaus. Kurven entstehen von selbst, wenn das Band seitlich gespeist wird."],
+				["Split", "Verteilt abwechselnd nach vorne, links und rechts."],
+				["Merge", "Nimmt Bänder von hinten und von beiden Seiten auf."]]
+			var hb := HBoxContainer.new()
+			hb.add_theme_constant_override("separation", 10)
+			modal_body.add_child(hb)
+			for i in 3:
+				var b := Button.new()
+				b.toggle_mode = true
+				b.button_pressed = m.mode == i
+				b.text = modes[i][0]
+				b.custom_minimum_size = Vector2(0, 62)
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b.pressed.connect(func() -> void:
+					f.set_belt_mode(m, i)
+					game.sfx(2)
+					_rebuild.call_deferred())
+				hb.add_child(b)
+			_label(modes[m.mode][1])
+			_row(0, "Laufrichtung: %s" % ["Norden", "Osten", "Süden", "Westen"][m.dir], "Drehen", func() -> void:
+				f.turn_belt(m)
+				game.sfx(2)
+				_rebuild.call_deferred())
+			_label("Halte das Band gedrückt, um es abzubauen.", 16, Color(1, 1, 1, 0.5))
+			return
 		Defs.MINER:
 			if m.ore == 0:
-				_label("Hier gibt es nichts zu fördern. Setze den Bohrer direkt auf Eisenerz, Kupfererz, Kohleerz, Stein oder Sand.", 20, Color(1, 0.6, 0.5))
+				_label("Hier gibt es nichts zu fördern. Der Bohrer muss auf einer Erzquelle stehen (Eisen, Kupfer oder Kohlenstoff).", 20, Color(1, 0.6, 0.5))
 			else:
 				_row(m.ore, "Fördert %s (1 Stück alle %.1f s)" % [Defs.item_name(m.ore), Factory.MINER_TIME])
 			_out_row(m)
@@ -617,7 +675,10 @@ func _build_machine(m: Machine) -> void:
 				_row(0, "Belohnung: " + ms["reward"], "Abliefern", game.deliver_from_inventory, game.deliverable() > 0)
 		Defs.SPLITTER:
 			_label("Verteilt ankommende Items abwechselnd nach vorne, links und rechts.")
-	_label("Halte das Gebäude gedrückt, um es abzubauen. Der Pfeil auf der Oberseite zeigt die Ausgaberichtung.", 16, Color(1, 1, 1, 0.5))
+	if m.type == Defs.HUB:
+		_label("Die Zentrale steht fest und nimmt Förderbänder von allen Seiten an.", 16, Color(1, 1, 1, 0.5))
+	else:
+		_label("Halte das Gebäude gedrückt, um es abzubauen. Der Ausgang liegt unten in der Mitte der markierten Seite, Eingänge sind alle übrigen Seiten.", 16, Color(1, 1, 1, 0.5))
 
 
 func _out_row(m: Machine) -> void:

@@ -18,6 +18,15 @@ static func build() -> void:
 	var cols := [Defs.MINER, Defs.SMELTER, Defs.CONSTRUCTOR, Defs.ASSEMBLER, Defs.CHEST, Defs.HUB, Defs.SPLITTER]
 	for k in 7:
 		_machine(Defs.T_MACHINE + k * 3, Defs.COLORS[cols[k]], k)
+		# schlichte Wandplatte für die großen Gebäude
+		var pt: int = Defs.T_PLAIN + k
+		var pc: Color = Defs.COLORS[cols[k]]
+		_tile(pt, pc, 0.07, 0.26)
+		_box(pt, 2, 15, 28, 1, pc.darkened(0.16))
+		_box(pt, 2, 16, 28, 1, pc.lightened(0.1))
+		for q in [[4, 4], [27, 4], [4, 27], [27, 27]]:
+			_disc(pt, q[0], q[1], 1.3, pc.darkened(0.4))
+	_belt_variants()
 	_items()
 	texture = ImageTexture.create_from_image(image)
 
@@ -310,6 +319,67 @@ static func _belt() -> void:
 	_rect(t, 0, 15, 16, 1, Color(0.16, 0.16, 0.18))
 
 
+## Pfeilspitze im 16er-Raster. d: 0 hoch, 1 rechts, 2 runter, 3 links
+static func _chev(t: int, cx: int, cy: int, d: int, c: Color) -> void:
+	for k in 3:
+		match d:
+			0:
+				_px(t, cx - 1 - k, cy + k, c)
+				_px(t, cx + k, cy + k, c)
+			1:
+				_px(t, cx - k, cy - 1 - k, c)
+				_px(t, cx - k, cy + k, c)
+			2:
+				_px(t, cx - 1 - k, cy - k, c)
+				_px(t, cx + k, cy - k, c)
+			3:
+				_px(t, cx + k, cy - 1 - k, c)
+				_px(t, cx + k, cy + k, c)
+
+
+## Bandoberseiten für Kurven, Split und Merge (Laufrichtung = Kachel-Oberkante).
+static func _belt_variants() -> void:
+	var bg := Color(0.16, 0.17, 0.2)
+	var rail := Color(0.55, 0.58, 0.63)
+	var ar := Color(0.97, 0.72, 0.15)
+	# Kurve: Zulauf von links, Ablauf nach oben; die Außenkante (rechts, unten) trägt die Schiene
+	var t: int = Defs.T_BELT_L
+	_box(t, 0, 0, 32, 32, bg)
+	_rect(t, 15, 0, 1, 16, rail)
+	_rect(t, 0, 15, 16, 1, rail)
+	_rect(t, 0, 0, 1, 2, rail)
+	# gebogener Pfeil: von der linken Kante zur Mitte, dann nach oben
+	_rect(t, 0, 7, 9, 2, ar.darkened(0.15))
+	_rect(t, 7, 4, 2, 5, ar)
+	_rect(t, 5, 3, 6, 1, ar)
+	_rect(t, 6, 2, 4, 1, ar)
+	_rect(t, 7, 1, 2, 1, ar)
+	t = Defs.T_BELT_R
+	for y in TS:
+		for x in TS:
+			_p(t, x, y, image.get_pixel((Defs.T_BELT_L % N) * TS + 31 - x, (Defs.T_BELT_L / N) * TS + y))
+	# Split: von unten nach oben, links und rechts
+	t = Defs.T_BELT_SPLIT
+	_box(t, 0, 0, 32, 32, bg)
+	for q in [[0, 0], [15, 0], [0, 15], [15, 15]]:
+		_px(t, q[0], q[1], rail)
+	_rect(t, 6, 6, 4, 4, Color(0.25, 0.8, 0.95))
+	_chev(t, 8, 1, 0, ar)
+	_chev(t, 13, 8, 1, ar)
+	_chev(t, 2, 8, 3, ar)
+	_chev(t, 8, 12, 0, ar.darkened(0.3))
+	# Merge: von unten, links und rechts zur Mitte, Ablauf nach oben
+	t = Defs.T_BELT_MERGE
+	_box(t, 0, 0, 32, 32, bg)
+	for q in [[0, 0], [15, 0], [0, 15], [15, 15]]:
+		_px(t, q[0], q[1], rail)
+	_rect(t, 6, 6, 4, 4, Color(0.55, 0.9, 0.4))
+	_chev(t, 8, 1, 0, ar)
+	_chev(t, 3, 8, 1, ar.darkened(0.3))
+	_chev(t, 12, 8, 3, ar.darkened(0.3))
+	_chev(t, 8, 12, 0, ar.darkened(0.3))
+
+
 static func _machine(t0: int, col: Color, kind: int) -> void:
 	for part in 3:
 		var t := t0 + part
@@ -441,6 +511,17 @@ static func _items() -> void:
 	_rect(t, 3, 12, 10, 1, Color(0.96, 0.65, 0.14))
 	_disc(t, 15.5, 15.5, 5.0, Color(0.15, 0.2, 0.3))
 	_disc(t, 15.5, 15.5, 3.5, Color(0.35, 0.8, 0.95))
+	# Roherze: Gesteinsbrocken mit farbigen Einschlüssen
+	for e in [[Defs.RAW_IRON, 1], [Defs.RAW_COPPER, 2]]:
+		t = e[0]
+		c = Defs.COLORS[t]
+		var rock := Color(0.36, 0.4, 0.52)
+		_disc(t, 14.0, 17.0, 9.5, rock.darkened(0.25))
+		_disc(t, 13.5, 16.0, 8.5, rock)
+		_disc(t, 21.0, 12.0, 5.5, rock.lightened(0.1))
+		for q in [[10, 14, 2.6], [17, 20, 2.2], [21, 11, 2.4], [13, 21, 1.6], [16, 12, 1.5]]:
+			_disc(t, q[0] + e[1], q[1], q[2], c)
+			_disc(t, q[0] + e[1] - 0.6, q[1] - 0.6, q[2] * 0.45, c.lightened(0.45))
 	# Rakete (Symbol)
 	t = Defs.T_ROCKET
 	var rc := Color(0.92, 0.93, 0.96)
